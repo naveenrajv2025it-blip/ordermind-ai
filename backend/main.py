@@ -1,0 +1,61 @@
+import os
+from pathlib import Path
+
+from dotenv import load_dotenv
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+
+from ai_routes import MAX_AUDIO_BYTES, router
+from sarvam_service import SarvamServiceError
+
+load_dotenv(Path(__file__).resolve().parents[1] / ".env")
+
+app = FastAPI(title="OrderMind AI", version="0.2.0")
+
+frontend_origins = os.getenv(
+    "FRONTEND_ORIGINS", "http://127.0.0.1:5173,http://localhost:5173"
+)
+
+class AudioLimit:
+    """Bound multipart input before FastAPI spools uploads, including chunked bodies."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http" or scope["path"].rstrip("/") != "/api/ai/transcribe":
+            return await self.app(scope, receive, send)
+        remaining = MAX_AUDIO_BYTES + 65536
+
+        async def limited_receive():
+            nonlocal remaining
+            message = await receive()
+            remaining -= len(message.get("body", b""))
+            if remaining < 0:
+                raise HTTPException(413, "Audio must be 10 MiB or smaller.")
+            return message
+
+        await self.app(scope, limited_receive, send)
+
+
+app.add_middleware(AudioLimit)
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[origin.strip() for origin in frontend_origins.split(",") if origin.strip()],
+    allow_methods=["GET", "POST"],
+    allow_headers=["Accept", "Content-Type"],
+)
+
+
+@app.exception_handler(SarvamServiceError)
+async def handle_sarvam_error(request: Request, error: SarvamServiceError):
+    return JSONResponse(status_code=error.status, content={"detail": error.message})
+
+
+app.include_router(router)
+
+
+@app.get("/health")
+def health_check() -> dict[str, str]:
+    return {"status": "ok", "service": "OrderMind AI"}

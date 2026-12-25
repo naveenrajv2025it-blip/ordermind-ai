@@ -1,0 +1,24 @@
+# Local environment files and secrets
+.env
+.env.*
+!.env.example
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+
+# Node and frontend builds
+node_modules/
+dist/
+dist-ssr/
+
+# Local files
+*.log
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

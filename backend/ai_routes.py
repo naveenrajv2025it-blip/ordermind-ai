@@ -1,0 +1,69 @@
+from io import BytesIO
+from pathlib import Path
+from typing import Annotated
+
+import av
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+from fastapi.responses import Response
+
+from sarvam_service import SarvamService, get_service
+from schemas import ParseOrderRequest, ParsedOrder, SpeakRequest, Transcription
+
+
+router = APIRouter(prefix="/api/ai", tags=["AI"])
+MAX_AUDIO_BYTES = 10 * 1024 * 1024
+MAX_AUDIO_SECONDS = 30
+CODECS = {
+    ".wav": "wav", ".mp3": "mp3", ".webm": "webm", ".ogg": "ogg",
+    ".opus": "opus", ".m4a": "x-m4a", ".mp4": "mp4", ".aac": "aac",
+    ".flac": "flac", ".aiff": "aiff", ".amr": "amr", ".wma": "x-ms-wma",
+}
+
+
+def validate_audio(audio: bytes, filename: str) -> str:
+    codec = CODECS.get(Path(filename).suffix.lower())
+    if not codec:
+        raise HTTPException(415, "Unsupported audio format.")
+    if not audio:
+        raise HTTPException(422, "Audio file is empty.")
+    try:
+        with av.open(BytesIO(audio), mode="r", options={"protocol_whitelist": "pipe"}) as container:
+            if not container.streams.audio:
+                raise HTTPException(422, "The file does not contain audio.")
+            if container.duration and container.duration / av.time_base > MAX_AUDIO_SECONDS + 0.05:
+                raise HTTPException(422, "Audio must be 30 seconds or shorter.")
+            duration = 0.0
+            for frame in container.decode(audio=0):
+                duration += frame.samples / frame.sample_rate
+                if duration > MAX_AUDIO_SECONDS + 0.05:
+                    raise HTTPException(422, "Audio must be 30 seconds or shorter.")
+            if duration <= 0:
+                raise HTTPException(422, "Audio file has no playable samples.")
+    except (av.error.FFmpegError, ValueError, ZeroDivisionError):
+        raise HTTPException(422, "Invalid or unreadable audio file.") from None
+    return codec
+
+
+@router.post("/transcribe", response_model=Transcription)
+def transcribe(
+    file: Annotated[UploadFile, File(description="Audio up to 10 MiB and 30 seconds")],
+    service: Annotated[SarvamService, Depends(get_service)],
+):
+    if file.size is not None and file.size > MAX_AUDIO_BYTES:
+        raise HTTPException(413, "Audio must be 10 MiB or smaller.")
+    audio = file.file.read(MAX_AUDIO_BYTES + 1)
+    if len(audio) > MAX_AUDIO_BYTES:
+        raise HTTPException(413, "Audio must be 10 MiB or smaller.")
+    filename = "clip" + Path(file.filename or "").suffix.lower()
+    codec = validate_audio(audio, filename)
+    return service.transcribe(audio, filename, codec)
+
+
+@router.post("/parse-order", response_model=ParsedOrder)
+def parse_order(request: ParseOrderRequest, service: Annotated[SarvamService, Depends(get_service)]):
+    return service.parse_order(request.text)
+
+
+@router.post("/speak", response_class=Response, responses={200: {"content": {"audio/wav": {}}}})
+def speak(request: SpeakRequest, service: Annotated[SarvamService, Depends(get_service)]):
+    return Response(service.speak(request.text, request.language_code), media_type="audio/wav", headers={"Cache-Control": "no-store"})
