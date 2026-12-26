@@ -22,3 +22,4 @@ dist-ssr/
 Thumbs.db
 .vscode/
 .idea/
+supabase/.temp/

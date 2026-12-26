@@ -7,11 +7,13 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from ai_routes import MAX_AUDIO_BYTES, router
+from orders import router as orders_router
+from inventory import router as inventory_router
 from sarvam_service import SarvamServiceError
 
 load_dotenv(Path(__file__).resolve().parents[1] / ".env")
 
-app = FastAPI(title="OrderMind AI", version="0.2.0")
+app = FastAPI(title="OrderMind AI", version="0.4.0")
 
 frontend_origins = os.getenv(
     "FRONTEND_ORIGINS", "http://127.0.0.1:5173,http://localhost:5173"
@@ -54,6 +56,8 @@ async def handle_sarvam_error(request: Request, error: SarvamServiceError):
 
 
 app.include_router(router)
+app.include_router(orders_router)
+app.include_router(inventory_router)
 
 
 @app.get("/health")

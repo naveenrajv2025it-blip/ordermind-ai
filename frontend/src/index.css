@@ -36,3 +36,10 @@ aside, [role=alert] { padding: 14px; background: #fff1da; color: #803717; border
   .columns { display: block }
   section { padding: 16px }
 }
+.ingredient {
+  padding: 12px 0;
+  border-bottom: 1px solid #e6dfd3;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.ingredient strong { color: #a23716; font-size: 14px; letter-spacing: normal }

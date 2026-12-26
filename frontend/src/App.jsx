@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import OrderReview from './OrderReview'
 import { AudioLines, Braces, Croissant, Mic, Square, Upload, Volume2, WandSparkles } from 'lucide-react'
 
 const base = (import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000').replace(/\/$/, '')
@@ -156,7 +157,7 @@ export default function App() {
   return <main>
     <header><strong><Croissant size={29} /> OrderMind AI</strong><small role="status">{status}</small></header>
     <h1>Order testing</h1>
-    <p>Test Tamil, English or Tanglish with Sarvam AI. Orders are drafts only.</p>
+    <p>Test Tamil, English or Tanglish with Sarvam AI. Review the draft before confirming a save.</p>
     {error && <p role="alert">{error}</p>}
     <div className="columns">
       <section>
@@ -196,6 +197,7 @@ export default function App() {
           {order.needs_clarification && <aside><b>Needs clarification</b>
             <ul>{order.clarification_questions.map(q => <li key={q}>{q}</li>)}</ul></aside>}
           <pre>{JSON.stringify(order, null, 2)}</pre>
+          <OrderReview base={base} order={order} busy={busy} setBusy={setBusy} />
         </> : <p className="empty">Parse an order to review its JSON and any questions.</p>}
       </section>
     </div>
