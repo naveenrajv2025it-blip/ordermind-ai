@@ -8,3 +8,5 @@ av==19.1.0
 pydantic==2.14.4
 httpx==0.28.1
 psycopg[binary]==3.3.11
+pillow==13.0.0
+pypdf==7.4.2

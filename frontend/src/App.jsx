@@ -1,18 +1,16 @@
 import { useEffect, useRef, useState } from 'react'
 import OrderReview from './OrderReview'
+import OwnerTools from './OwnerTools'
+import OrderLanguage from './OrderLanguage'
+import { summary } from './summary'
 import { AudioLines, Braces, Croissant, Mic, Square, Upload, Volume2, WandSparkles } from 'lucide-react'
 
 const base = (import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000').replace(/\/$/, '')
-const samples = {
-  English: 'Two chocolate cakes for Maya. Pickup tomorrow at 5 PM.',
-  Tamil: 'மூன்று வெண்ணிலா கேக்குகள் வேண்டும். முட்டை வேண்டாம்.',
-  Tanglish: 'Enakku rendu chocolate cake venum, innum konjam buns.',
-}
 
 async function request(path, data) {
   const upload = data instanceof FormData
   const response = await fetch(base + '/api/ai/' + path, {
-    method: 'POST',
+    method: data === undefined ? 'GET' : 'POST',
     headers: upload ? {} : { 'Content-Type': 'application/json' },
     body: upload ? data : JSON.stringify(data),
     signal: AbortSignal.timeout(60000),
@@ -34,19 +32,6 @@ function Player({ clip }) {
   return <audio controls ref={player} />
 }
 
-function summary(order, language) {
-  const tamil = language === 'ta-IN'
-  const items = order.items.map(item =>
-    [item.quantity, item.unit, item.product_name, item.instructions].filter(Boolean).join(' ')
-  ).join(', ')
-  const { method, address, date, time, instructions } = order.delivery
-  const service = tamil && method ? (method === 'pickup' ? 'நேரில் பெறுதல்' : 'டெலிவரி') : method
-  const details = [items, ...order.special_instructions, service, address, date, time, instructions].filter(Boolean)
-  const prompt = order.needs_clarification
-    ? (tamil ? 'விவரங்களைத் தெளிவுபடுத்தவும்.' : 'Please clarify the missing details.')
-    : (tamil ? 'இந்த விவரங்கள் சரியா?' : 'Are these details correct?')
-  return [...details, prompt].join('. ')
-}
 
 export default function App() {
   const [status, setStatus] = useState('Checking backend…')
@@ -56,7 +41,10 @@ export default function App() {
   const [transcript, setTranscript] = useState(null)
   const [text, setText] = useState('')
   const [order, setOrder] = useState(null)
-  const [language, setLanguage] = useState('en-IN')
+  const [languages, setLanguages] = useState({})
+  const [selection, setSelection] = useState(() => localStorage.getItem('orderLanguage') || '')
+  const language = selection === 'tanglish' ? 'ta-IN' : selection || 'en-IN'
+  const locale = languages[language]
   const [message, setMessage] = useState('')
   const [voice, setVoice] = useState(null)
   const recorder = useRef(null)
@@ -64,6 +52,10 @@ export default function App() {
 
   useEffect(() => {
     const controller = new AbortController()
+    fetch(base + '/api/ai/languages', { signal: controller.signal })
+      .then(response => response.json())
+      .then(setLanguages)
+      .catch(() => { if (!controller.signal.aborted) setError('Could not load order languages. Refresh to retry.') })
     fetch(base + '/health', { signal: controller.signal })
       .then(response => response.json())
       .then(data => setStatus(data.status === 'ok' ? 'Backend connected' : 'Backend unavailable'))
@@ -92,8 +84,8 @@ export default function App() {
     edit('')
   }
 
-  async function record() {
-    if (busy === 'recording') {
+  async function record(onClip, mode) {
+    if (busy === mode) {
       recorder.current.stop()
       setBusy('finishing')
       return
@@ -114,11 +106,11 @@ export default function App() {
         clearTimeout(timer)
         stream.getTracks().forEach(track => track.stop())
         const ext = mic.mimeType.includes('mp4') ? 'mp4' : mic.mimeType.includes('ogg') ? 'ogg' : 'webm'
-        selectFile(new File(chunks, 'recording.' + ext, { type: mic.mimeType }))
+        onClip(new File(chunks, 'recording.' + ext, { type: mic.mimeType }))
         setBusy('')
       }
       mic.start()
-      setBusy('recording')
+      setBusy(mode)
     } catch {
       stream?.getTracks().forEach(track => track.stop())
       setBusy('')
@@ -133,14 +125,15 @@ export default function App() {
       if (action === 'transcribe') {
         const body = new FormData()
         body.append('file', file)
+        if (selection && selection !== 'tanglish') body.append('language_code', language)
         const result = await request(action, body)
         setTranscript(result)
         edit(result.transcript)
         if (!result.transcript) setError('No speech detected. Try a clearer clip.')
       } else if (action === 'parse-order') {
-        const result = await request(action, { text })
+        const result = await request(action, { text, language_code: selection ? language : null })
         setOrder(result)
-        setMessage(summary(result, language))
+        setMessage(summary(result, locale))
         setVoice(null)
       } else {
         setVoice(await request(action, { text: message, language_code: language }))
@@ -157,13 +150,20 @@ export default function App() {
   return <main>
     <header><strong><Croissant size={29} /> OrderMind AI</strong><small role="status">{status}</small></header>
     <h1>Order testing</h1>
-    <p>Test Tamil, English or Tanglish with Sarvam AI. Review the draft before confirming a save.</p>
+    <OrderLanguage languages={languages} value={selection} disabled={locked} onChange={next => {
+      const nextLocale = languages[next === 'tanglish' ? 'ta-IN' : next || 'en-IN']
+      if (order && message === summary(order, locale)) setMessage(summary(order, nextLocale))
+      localStorage.setItem('orderLanguage', next)
+      setSelection(next)
+      setVoice(null)
+      setTranscript(null)
+    }} />
     {error && <p role="alert">{error}</p>}
     <div className="columns">
       <section>
         <h2><AudioLines /> Order input</h2>
         <div className="row">
-          <button disabled={locked && !recording} onClick={record}>
+          <button disabled={locked && !recording} onClick={() => record(selectFile, 'recording')}>
             {recording ? <Square /> : <Mic />} {recording ? 'Stop recording' : 'Record audio'}
           </button>
           <button disabled={locked} onClick={() => upload.current.click()}><Upload /> Upload file</button>
@@ -184,10 +184,12 @@ export default function App() {
         <textarea id="order" disabled={locked} maxLength={2000} rows={5} value={text}
           placeholder="Type an order or transcribe a recording…" onChange={event => edit(event.target.value)} />
         <div className="row examples">Try an example
-          {Object.entries(samples).map(([name, sample]) =>
-            <button key={name} disabled={locked} onClick={() => edit(sample)}>{name}</button>)}
+          {locale && <button disabled={locked} onClick={() => edit(selection === 'tanglish'
+            ? 'Enakku rendu chocolate cake venum, innum konjam buns.' : locale.example)}>
+            {selection === 'tanglish' ? 'Tanglish' : locale.label}
+          </button>}
         </div>
-        <button className="primary" disabled={locked || !text.trim() || Boolean(order)} onClick={() => run('parse-order')}>
+        <button className="primary" disabled={locked || !locale || !text.trim() || Boolean(order)} onClick={() => run('parse-order')}>
           <WandSparkles /> {busy === 'parse-order' ? 'Parsing…' : 'Parse order'}
         </button>
       </section>
@@ -203,12 +205,7 @@ export default function App() {
     </div>
     <section>
       <div className="row spread"><h2><Volume2 /> Voice preview</h2>
-        <select aria-label="Voice language" disabled={locked} value={language} onChange={event => {
-          const next = event.target.value
-          if (order && message === summary(order, language)) setMessage(summary(order, next))
-          setLanguage(next)
-          setVoice(null)
-        }}><option value="en-IN">English</option><option value="ta-IN">தமிழ்</option></select>
+        <span>{locale?.label}</span>
       </div>
       <textarea aria-label="Confirmation text" disabled={locked} value={message} rows={2} maxLength={1000}
         placeholder="Enter a confirmation in the selected language or parse an order above."
@@ -219,5 +216,6 @@ export default function App() {
       </button>
       {voice && <Player clip={voice} />}
     </section>
+    <OwnerTools {...{ request, text, languages, selection, busy, setBusy, record }} />
   </main>
 }

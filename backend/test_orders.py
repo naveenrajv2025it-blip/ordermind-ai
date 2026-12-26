@@ -1,5 +1,6 @@
 """Offline tests. PostgreSQL integration runs only against a fresh temporary cluster."""
 import os
+import json
 import secrets
 import shutil
 import socket
@@ -17,7 +18,8 @@ from fastapi.testclient import TestClient
 
 from main import app
 from orders import resolve
-from sarvam_service import get_service
+from sarvam_service import get_service, SarvamService
+from test_ai import wav
 from schemas import ParsedOrder
 
 SQL = Path(__file__).resolve().parents[1] / "supabase"
@@ -209,6 +211,37 @@ class PostgresFlow(unittest.TestCase):
         response = self.client.post("/api/ai/parse-order", json={"text": "Sample order"})
         self.assertEqual(response.json(), example())
         self.assertEqual(self.counts(), (0, 0, 0, 0))
+
+    def test_language_flows(self):
+        sdk = Mock()
+        app.dependency_overrides[get_service] = lambda: SarvamService(sdk)
+        self.addCleanup(app.dependency_overrides.pop, get_service)
+        languages = self.client.get("/api/ai/languages").json()
+        self.assertEqual(len(languages), 11)
+        for code, language in languages.items():
+            with self.subTest(code=code):
+                text = language["example"]
+                sdk.speech_to_text.transcribe.return_value = Mock(transcript=text, language_code=code)
+                spoken = self.client.post("/api/ai/transcribe", data={"language_code": code},
+                                          files={"file": ("test.wav", wav(1))})
+                self.assertEqual(spoken.json()["transcript"], text)
+                self.assertEqual(sdk.speech_to_text.transcribe.call_args.kwargs["language_code"], code)
+                draft = example()
+                draft["items"] = [dict(product_name=language["products"]["Chocolate Cake"],
+                                       quantity=2, unit=language["piece"], instructions=text.split()[-1])]
+                choice = Mock(finish_reason="stop")
+                choice.message.content = json.dumps(draft)
+                sdk.chat.completions_v2.return_value.choices = [choice]
+                parsed = self.client.post("/api/ai/parse-order", json={"text": text, "language_code": code})
+                self.assertEqual(parsed.json(), draft)
+                review = self.client.post("/api/orders/review", json=parsed.json()).json()
+                flour = next(row for row in review["inventory"] if row["name"] == "Flour")
+                self.assertEqual(flour["required"], 360)
+                saved = self.save(dict(draft=review["draft"], request_id=review["request_id"],
+                                       confirmed=True, product_ids=[review["lines"][0]["product_id"]]))
+                self.assertEqual(saved.status_code, 200)
+                self.assertEqual(self.client.get("/api/orders/" + saved.json()["id"]).json()["draft"], draft)
+        self.assertEqual(self.counts(), (11, 11, 11, 0))
 
     def test_confirm_retry_and_read(self):
         self.assertEqual(len(self.client.get("/api/products").json()), 4)

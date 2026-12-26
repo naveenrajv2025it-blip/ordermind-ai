@@ -1,6 +1,7 @@
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
+from languages import LanguageCode
 
 
 class StrictModel(BaseModel):
@@ -10,11 +11,12 @@ class StrictModel(BaseModel):
 
 class ParseOrderRequest(StrictModel):
     text: str = Field(min_length=1, max_length=2000)
+    language_code: LanguageCode | None = None
 
 
 class SpeakRequest(StrictModel):
     text: str = Field(min_length=1, max_length=1000)
-    language_code: Literal["ta-IN", "en-IN"]
+    language_code: LanguageCode
 
 
 class Transcription(StrictModel):

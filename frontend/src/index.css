@@ -43,3 +43,8 @@ aside, [role=alert] { padding: 14px; background: #fff1da; color: #803717; border
   overflow-wrap: anywhere;
 }
 .ingredient strong { color: #a23716; font-size: 14px; letter-spacing: normal }
+input[type=file] { max-width: 100% }
+fieldset { margin: 12px 0; min-width: 0; border: 1px solid #ded9ce; border-radius: 10px }
+fieldset label { margin: 5px; display: grid; grid-template-columns: 6rem 1fr; align-items: center }
+fieldset input { min-width: 0; font: inherit; padding: 6px; border: 1px solid #ded9ce }
+.row + .columns { margin-top: 16px; overflow-wrap: anywhere; white-space: pre-wrap }

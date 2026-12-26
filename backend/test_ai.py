@@ -12,6 +12,8 @@ from fastapi.testclient import TestClient
 from sarvamai.core.api_error import ApiError
 
 from main import app
+from languages import LANGUAGES
+from sarvamai import SarvamAI
 from sarvam_service import SarvamService, get_service
 
 
@@ -43,7 +45,7 @@ class OfflineTests(unittest.TestCase):
     def test_validation_before_billing(self):
         for text in ["   ", "a" * 2001]:
             self.assertEqual(self.client.post("/api/ai/parse-order", json={"text": text}).status_code, 422)
-        for text, code in [("cake", "hi-IN"), (" ", "ta-IN"), ("x" * 1001, "en-IN")]:
+        for text, code in [("cake", "xx-IN"), (" ", "ta-IN"), ("x" * 1001, "en-IN")]:
             response = self.client.post("/api/ai/speak", json={"text": text, "language_code": code})
             self.assertEqual(response.status_code, 422)
         for name, data, status in [
@@ -64,6 +66,25 @@ class OfflineTests(unittest.TestCase):
         self.assertEqual(response.content, clip)
         result = self.client.post("/api/ai/transcribe", files={"file": ("clip.wav", clip)})
         self.assertEqual(result.json(), {"transcript": "இரண்டு cakes", "language_code": "ta-IN"})
+
+    def test_voice_requests_offline(self):
+        clip = wav(1)
+
+        def reply(request):
+            body = json.loads(request.content)
+            self.assertEqual(body["speaker"], LANGUAGES[code]["speaker"])
+            self.assertEqual(body["language_code"], code)
+            self.assertEqual(body["model"], "bulbul:v4-flash")
+            return httpx.Response(200, json={"request_id": "offline", "audios": [base64.b64encode(clip).decode()]})
+
+        with httpx.Client(transport=httpx.MockTransport(reply)) as transport:
+            sdk = SarvamAI(api_subscription_key="offline", httpx_client=transport)
+            app.dependency_overrides[get_service] = lambda: SarvamService(sdk)
+            for code, locale in LANGUAGES.items():
+                with self.subTest(code=code):
+                    result = self.client.post("/api/ai/speak", json={"language_code": code, "text": locale["confirm"]})
+                    self.assertEqual(result.status_code, 200, result.text[:80])
+                    self.assertEqual(result.content, clip)
 
     def test_order_and_clarification(self):
         order = dict(items=[dict(product_name="buns", quantity=None, unit=None, instructions=None)],

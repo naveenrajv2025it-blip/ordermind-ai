@@ -2,7 +2,7 @@
 
 Sarvam Year-End Hackathon · Phase 4
 
-OrderMind AI is a multilingual AI-powered bakery order and inventory management system for Tamil, English, and Tanglish (Tamil mixed with English).
+OrderMind AI handles bakery orders in ten Indian languages, English and Tanglish (Tamil mixed with English).
 
 ## Technology stack
 
@@ -14,6 +14,7 @@ OrderMind AI is a multilingual AI-powered bakery order and inventory management 
 | Speech recognition | Sarvam Saaras (Speech-to-Text) |
 | Language understanding | Sarvam LLM |
 | Speech synthesis | Sarvam Bulbul (Text-to-Speech) |
+| Owner tools | Sarvam Translate, Dictate, Document AI Extract, Prism and Gemma 4 on Token Factory |
 
 Phase 4 adds ingredient planning and stock movements for one bakery. Parsing creates an in-memory draft. Saving a confirmed order adds demand without reserving or consuming ingredients. Record deliveries and production separately.
 
@@ -26,6 +27,8 @@ sarvam-hac/
 │   ├── orders.py
 │   ├── database.py
 │   ├── inventory.py
+│   ├── owner_tools.py
+│   ├── test_owner_tools.py
 │   ├── test_orders.py
 │   ├── ai_routes.py
 │   ├── schemas.py
@@ -177,7 +180,36 @@ Production locks the order and ingredient rows in a stable order, rechecks balan
 
 1. Record on localhost with microphone permission or upload audio. Review the clip and click **Transcribe audio**. Recording stops automatically after 29 seconds.
 2. Edit the transcript, type a new order or choose a sample. Click **Parse order**. Review the JSON and clarify any questions by editing and parsing again.
-3. Choose English or Tamil. Review the editable summary before clicking **Generate audio**. The language selector changes the voice and confirmation prompt. Product names and instructions retain their extracted wording. For fully localized speech, enter the desired wording in the selected language.
+3. Review the editable summary before clicking **Generate audio**. The selected language controls the voice, confirmation question, pickup and delivery labels, and seeded product translations. Customer names, free text and instructions keep their extracted wording. Check the preview for mixed scripts before playback. An ambiguous draft prompts for clarification.
+
+### Order language and end-to-end checklist
+
+Select **Order language** before recording or choosing the example. The reusable `OrderLanguage` component reads the catalog from `GET /api/ai/languages`. The testing page remembers the selection locally under `orderLanguage`. A future dashboard can reuse this selector. English uses `en-IN` and `simran_en_customer`. Tanglish uses automatic code-mixed recognition, a Tamil parsing hint and Tamil preview. The default detection option preserves automatic recognition and English preview.
+
+Use each row as a separate manual test. The examples deliberately request the same products for comparison. The boxes track manual checks, independent of the offline suite.
+
+| Language | REST code | Bulbul v4 Flash speaker | Example | Checklist |
+| --- | --- | --- | --- | --- |
+| Tamil | `ta-IN` | `gokul_ta_narration` | மாயாவுக்கு இரண்டு சாக்லேட் கேக் வேண்டும். நட்ஸ் சேர்க்க வேண்டாம். | ☐ T ☐ S ☐ V ☐ R ☐ C |
+| Hindi | `hi-IN` | `ritu_hi_customer` | माया के लिए दो चॉकलेट केक चाहिए। मेवे मत डालना। | ☐ T ☐ S ☐ V ☐ R ☐ C |
+| Telugu | `te-IN` | `kavitha_te_conversation` | మాయ కోసం రెండు చాక్లెట్ కేకులు కావాలి. నట్స్ వేయకండి. | ☐ T ☐ S ☐ V ☐ R ☐ C |
+| Malayalam | `ml-IN` | `sreejith_ml_customer` | മായയ്ക്ക് രണ്ട് ചോക്ലേറ്റ് കേക്ക് വേണം. നട്സ് ചേർക്കരുത്. | ☐ T ☐ S ☐ V ☐ R ☐ C |
+| Kannada | `kn-IN` | `chaitra_kn_conversation` | ಮಾಯಾಗೆ ಎರಡು ಚಾಕೊಲೇಟ್ ಕೇಕ್ ಬೇಕು. ನಟ್ಸ್ ಹಾಕಬೇಡಿ. | ☐ T ☐ S ☐ V ☐ R ☐ C |
+| Bengali | `bn-IN` | `roopa_bn_conversational` | মায়ার জন্য দুটো চকলেট কেক চাই। বাদাম দেবেন না। | ☐ T ☐ S ☐ V ☐ R ☐ C |
+| Marathi | `mr-IN` | `ishita_mr_conversational` | मायासाठी दोन चॉकलेट केक हवे आहेत. सुकामेवा घालू नका. | ☐ T ☐ S ☐ V ☐ R ☐ C |
+| Gujarati | `gu-IN` | `pooja_gu_customer` | માયા માટે બે ચોકલેટ કેક જોઈએ. સૂકો મેવો નાખશો નહીં. | ☐ T ☐ S ☐ V ☐ R ☐ C |
+| Punjabi | `pa-IN` | `harpreet_pa_narration` | ਮਾਇਆ ਲਈ ਦੋ ਚਾਕਲੇਟ ਕੇਕ ਚਾਹੀਦੇ ਹਨ। ਮੇਵੇ ਨਾ ਪਾਉਣਾ। | ☐ T ☐ S ☐ V ☐ R ☐ C |
+| Odia | `od-IN` | `ipsita_or_customer` | ମାୟାଙ୍କ ପାଇଁ ଦୁଇଟି ଚକୋଲେଟ୍ କେକ୍ ଦରକାର। ବାଦାମ ପକାନ୍ତୁ ନାହିଁ। | ☐ T ☐ S ☐ V ☐ R ☐ C |
+
+- **T — Typed**. Parse the example. Verify Maya, two chocolate cakes, the instruction to omit nuts and empty unspecified fields. Remove the quantity and check for a clarification before restoring it.
+- **S — Spoken**. Record the same order, transcribe and parse. Check the quantity, name, product and negative instruction against the source. English words in a native-script transcript are expected in code-mixed mode.
+- **V — Voice**. Generate and play the editable confirmation. Verify the language, pronunciation, amount and instruction with a fluent listener.
+- **R — Review**. Verify Chocolate Cake, two pieces and 360 g flour. Inspect the other calculations, balances and shortages. Confirm that parsing and review produce no database writes.
+- **C — Confirm**. In a test database, check the review box, explicitly save and retrieve the UUID. Compare the stored draft and outstanding demand. Check that stock remains unchanged.
+
+Native product matching uses exact normalized aliases for the four seed products. Add additional spellings to `bakery.products.aliases` for your own catalog. Unknown and conflicting names require correction. This flow does not infer recipe substitutions from free-text instructions.
+
+The pinned SDK accepts voice IDs as strings. Its type hints predate the dedicated Malayalam and Odia voices. Sarvam uses `od-IN` for REST speech and the `or` suffix in the Odia speaker name. [Supported languages](https://docs.sarvam.ai/api/getting-started/supported-languages) · [Voice catalog update](https://docs.sarvam.ai/changelog/2026/12/23) · [Bulbul guidance](https://docs.sarvam.ai/api/api-guides-tutorials/text-to-speech/best-practices)
 
 Each action sends the relevant input to Sarvam through FastAPI. Replay uses the current audio locally. SDK calls use a 45-second timeout with automatic retries disabled. The browser stops waiting after 60 seconds.
 
@@ -185,17 +217,48 @@ Each action sends the relevant input to Sarvam through FastAPI. Replay uses the 
 
 | Path | Request | Result |
 | --- | --- | --- |
-| `/api/ai/transcribe` | Multipart `file`, up to 10 MiB and 30 seconds | `transcript` and predominant `language_code` (nullable) |
-| `/api/ai/parse-order` | JSON `{"text":"Two cakes for pickup tomorrow"}`, up to 2,000 characters | Validated draft with items, customer, delivery, special instructions, `needs_clarification` and `clarification_questions` |
-| `/api/ai/speak` | JSON `{"text":"Two cakes, correct?","language_code":"en-IN"}`, up to 1,000 characters, `en-IN` or `ta-IN` | Binary `audio/wav` at 16 kHz |
+| `/api/ai/transcribe` | Multipart `file`, optional `language_code`, up to 10 MiB and 30 seconds | Transcript and language code, nullable |
+| `/api/ai/parse-order` | JSON `{"text":"Two chocolate cakes","language_code":"en-IN"}`, optional code, up to 2,000 characters | Validated draft with items, customer, delivery, instructions and clarification fields |
+| `/api/ai/speak` | JSON `{"text":"Two cakes, correct?","language_code":"en-IN"}`, up to 1,000 characters, any catalog code | Binary `audio/wav` at 16 kHz |
 
 PyAV checks audio locally before transcription. Supported extensions include WAV, MP3, WebM, OGG, Opus, M4A, MP4, AAC, FLAC, AIFF, AMR and WMA. Saaras v4 uses automatic detection and code-mixed output. Tanglish can return Tamil script alongside English words with a dominant language such as `ta-IN`. [Saaras REST guide](https://docs.sarvam.ai/api/api-guides-tutorials/speech-to-text/rest-api)
 
 Sarvam-105B uses Chat Completions V2 with a strict JSON schema and a 1,500-token response cap. Pydantic validates the result. Missing scalar values use null and missing lists use empty arrays. Review model interpretations against the source before acting on them. [Chat completions](https://docs.sarvam.ai/api/token-factory/chat-completions)
 
-Bulbul v4 Flash uses `gokul_ta_narration` and `simran_en_customer`. FastAPI decodes the base64 WAV for browser playback. [Bulbul REST guide](https://docs.sarvam.ai/api/api-guides-tutorials/text-to-speech/rest-api)
+FastAPI decodes Bulbul's base64 WAV for browser playback. [Bulbul REST guide](https://docs.sarvam.ai/api/api-guides-tutorials/text-to-speech/rest-api)
 
 Errors use HTTP 413 for excess upload size, 415 for unsupported extensions, 422 for invalid inputs, 429 for rate limits, 502 for network or invalid provider responses, 503 for configuration, access or credit issues, and 504 for upstream timeouts.
+
+## Owner tools
+
+Install the updated backend requirements (including Pillow and pypdf) and restart FastAPI. Each tool uses the existing backend `SARVAM_API_KEY`. The page sends content only when you ask for that operation. These tools share the local testing API's lack of user authentication. Keep the server on loopback. Drafts and edits live in page memory. Reloading clears them.
+
+All routes below use the prefix `/api/ai`. They never call order or stock write endpoints.
+
+| Tool | Route | Workflow |
+| --- | --- | --- |
+| [Translate](https://docs.sarvam.ai/api/api-guides-tutorials/text-processing/translation) | POST `/translate` | Type or transcribe an order, choose a different owner language and translate. Uses `sarvam-translate:v1` with `text` (up to 2,000 characters), optional `source` and required `target`. Compare both versions. Parsing continues to use the original. |
+| [Dictate](https://docs.sarvam.ai/api/api-guides-tutorials/dictate/overview) | POST `/dictate` | Record a separate shift note or upload a clip as `file` with optional `language_code` (30 seconds, 10 MiB). The clean preset removes hesitations. Edit the result and check numbers. A fallback transcript is labeled raw. |
+| [Document AI](https://docs.sarvam.ai/doc-ai/extract/overview) | POST `/invoice`, GET `/invoice/{ticket}` | Submit a single unencrypted PDF page, JPEG or PNG as `file` (5 MiB, images up to 20 MP). Basic extraction returns a ticket. The page checks progress automatically, then **Check extraction** resumes polling without uploading again. Review names, quantities, units and unit prices against the original. Missing fields stay blank. Record actual receipts separately using the inventory workflow. |
+| [Prism](https://docs.sarvam.ai/api/token-factory/decisions-api) | POST `/priority` | Send order `text` to `sarvam-prism`. The result is an advisory choice of urgent, review or routine with the selected option's probability. The owner decides what to do. |
+| [Token Factory](https://docs.sarvam.ai/api/token-factory/chat-completions) | POST `/purchase-list` | Draft from current shortages for confirmed, unproduced orders. Empty demand skips inference. Open-weight Gemma 4 31B (`gemma4`, Chat Completions V2) groups up to 50 ingredient names by shopping section. The backend requires every index exactly once and supplies the original quantities and units. Refresh before purchasing if stock or orders change. |
+
+Invoice tickets are opaque and valid for up to 15 minutes in a single FastAPI process. Restarting the server or exceeding 100 pending/recent tickets can expire them earlier. Failed and partial extractions are rejected. Avoid resubmitting a slow job because a new submission can cost credits.
+
+### Live verification and credit record
+
+Synthetic inputs were submitted through the FastAPI test client with real Sarvam services. The purchase test used an isolated local PostgreSQL cluster. No supplier purchase, production movement or hosted database write was made. The first purchase draft mislabeled dry goods as produce. The second call verified the revised categories.
+
+| Product | Live usage | Estimated pay-as-you-go cost in INR |
+| --- | --- | ---: |
+| Translate | 13 Hindi input characters | 0.026000 |
+| Dictate | 3.654 seconds of synthesized English speech | 0.030450 |
+| Document AI Extract | 1 basic page, 1 status check and 1 result fetch | 1.000000 |
+| Prism | 102 input tokens | 0.000408 |
+| Gemma 4 | 2 requests, 275 uncached input and 312 output tokens total | 0.037705 |
+| **Total** | **6 inference requests plus 2 document reads** | **1.094563** |
+
+This estimate uses [Sarvam's published prices](https://docs.sarvam.ai/api/getting-started/pricing) before tax and account-specific adjustments. The actual account debit was unavailable. Offline tests use mock responses and spend zero credits.
 
 ## Checks
 

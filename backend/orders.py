@@ -5,6 +5,7 @@ from uuid import UUID, uuid4
 from fastapi import APIRouter, HTTPException, Query
 from database import database
 from inventory import requirements
+from languages import PRODUCT_NAMES, UNIT_NAMES, normalize
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, ConfigDict, StrictBool
 
@@ -15,7 +16,7 @@ CATALOG = """
     select id, name, aliases, unit from bakery.products
     where active order by name
 """
-UNITS = {"pieces": "piece", "pcs": "piece", "pc": "piece", "கிலோ": "kg",
+UNITS = {**UNIT_NAMES, "pieces": "piece", "pcs": "piece", "pc": "piece",
          "kilogram": "kg", "kilograms": "kg", "kgs": "kg"}
 
 
@@ -24,16 +25,17 @@ def resolve(draft, products):
         raise HTTPException(422, "Resolve the draft first. " + " ".join(draft.clarification_questions))
     matches = {}
     for product in products:
-        for name in [product["name"], *product["aliases"]]:
-            matches.setdefault(name.casefold(), {})[product["id"]] = product
+        translated = PRODUCT_NAMES.get(product["name"], ())
+        for name in [product["name"], *product["aliases"], *translated]:
+            matches.setdefault(normalize(name), {})[product["id"]] = product
 
     lines = []
     for item in draft.items:
-        options = matches.get(item.product_name.casefold(), {})
+        options = matches.get(normalize(item.product_name), {})
         if len(options) != 1:
             raise HTTPException(422, f"Unknown or ambiguous product: {item.product_name}. Check the catalog.")
         product = next(iter(options.values()))
-        unit = (item.unit or "piece").casefold()
+        unit = normalize(item.unit or "piece")
         if UNITS.get(unit, unit) != product["unit"]:
             raise HTTPException(422, f"Specify {product['name']} in {product['unit']}.")
         quantity = Decimal(str(item.quantity))

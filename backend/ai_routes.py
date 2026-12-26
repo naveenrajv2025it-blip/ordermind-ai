@@ -3,7 +3,8 @@ from pathlib import Path
 from typing import Annotated
 
 import av
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from languages import LANGUAGES, LanguageCode
 from fastapi.responses import Response
 
 from sarvam_service import SarvamService, get_service
@@ -44,11 +45,12 @@ def validate_audio(audio: bytes, filename: str) -> str:
     return codec
 
 
-@router.post("/transcribe", response_model=Transcription)
-def transcribe(
-    file: Annotated[UploadFile, File(description="Audio up to 10 MiB and 30 seconds")],
-    service: Annotated[SarvamService, Depends(get_service)],
-):
+@router.get("/languages")
+def languages():
+    return LANGUAGES
+
+
+def read_audio(file: UploadFile):
     if file.size is not None and file.size > MAX_AUDIO_BYTES:
         raise HTTPException(413, "Audio must be 10 MiB or smaller.")
     audio = file.file.read(MAX_AUDIO_BYTES + 1)
@@ -56,12 +58,22 @@ def transcribe(
         raise HTTPException(413, "Audio must be 10 MiB or smaller.")
     filename = "clip" + Path(file.filename or "").suffix.lower()
     codec = validate_audio(audio, filename)
-    return service.transcribe(audio, filename, codec)
+    return audio, filename, codec
+
+
+@router.post("/transcribe", response_model=Transcription)
+def transcribe(
+    file: Annotated[UploadFile, File(description="Audio up to 10 MiB and 30 seconds")],
+    service: Annotated[SarvamService, Depends(get_service)],
+    language_code: Annotated[LanguageCode | None, Form()] = None,
+):
+    audio, filename, codec = read_audio(file)
+    return service.transcribe(audio, filename, codec, language_code)
 
 
 @router.post("/parse-order", response_model=ParsedOrder)
 def parse_order(request: ParseOrderRequest, service: Annotated[SarvamService, Depends(get_service)]):
-    return service.parse_order(request.text)
+    return service.parse_order(request.text, request.language_code)
 
 
 @router.post("/speak", response_class=Response, responses={200: {"content": {"audio/wav": {}}}})

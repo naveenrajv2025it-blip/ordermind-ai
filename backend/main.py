@@ -9,6 +9,7 @@ from fastapi.responses import JSONResponse
 from ai_routes import MAX_AUDIO_BYTES, router
 from orders import router as orders_router
 from inventory import router as inventory_router
+from owner_tools import router as owner_router
 from sarvam_service import SarvamServiceError
 
 load_dotenv(Path(__file__).resolve().parents[1] / ".env")
@@ -19,14 +20,16 @@ frontend_origins = os.getenv(
     "FRONTEND_ORIGINS", "http://127.0.0.1:5173,http://localhost:5173"
 )
 
-class AudioLimit:
+class UploadLimit:
     """Bound multipart input before FastAPI spools uploads, including chunked bodies."""
 
     def __init__(self, app):
         self.app = app
 
     async def __call__(self, scope, receive, send):
-        if scope["type"] != "http" or scope["path"].rstrip("/") != "/api/ai/transcribe":
+        if scope["type"] != "http" or scope["path"].rstrip("/") not in {
+            "/api/ai/transcribe", "/api/ai/dictate", "/api/ai/invoice"
+        }:
             return await self.app(scope, receive, send)
         remaining = MAX_AUDIO_BYTES + 65536
 
@@ -35,13 +38,13 @@ class AudioLimit:
             message = await receive()
             remaining -= len(message.get("body", b""))
             if remaining < 0:
-                raise HTTPException(413, "Audio must be 10 MiB or smaller.")
+                raise HTTPException(413, "Upload must be 10 MiB or smaller.")
             return message
 
         await self.app(scope, limited_receive, send)
 
 
-app.add_middleware(AudioLimit)
+app.add_middleware(UploadLimit)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[origin.strip() for origin in frontend_origins.split(",") if origin.strip()],
@@ -58,6 +61,7 @@ async def handle_sarvam_error(request: Request, error: SarvamServiceError):
 app.include_router(router)
 app.include_router(orders_router)
 app.include_router(inventory_router)
+app.include_router(owner_router)
 
 
 @app.get("/health")
