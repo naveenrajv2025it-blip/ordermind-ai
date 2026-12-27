@@ -1,6 +1,6 @@
 # OrderMind AI
 
-Sarvam Year-End Hackathon · Phase 4
+Sarvam Year-End Hackathon · Phase 6
 
 OrderMind AI handles bakery orders in ten Indian languages, English and Tanglish (Tamil mixed with English).
 
@@ -16,7 +16,61 @@ OrderMind AI handles bakery orders in ten Indian languages, English and Tanglish
 | Speech synthesis | Sarvam Bulbul (Text-to-Speech) |
 | Owner tools | Sarvam Translate, Dictate, Document AI Extract, Prism and Gemma 4 on Token Factory |
 
-Phase 4 adds ingredient planning and stock movements for one bakery. Parsing creates an in-memory draft. Saving a confirmed order adds demand without reserving or consuming ingredients. Record deliveries and production separately.
+Phase 5 adds Supabase Auth and an owner dashboard for one bakery. Parsing creates an in-memory draft. Saving a confirmed order adds demand without reserving or consuming ingredients. Record deliveries and production separately.
+
+## Phase 6 · Sarvam integration record
+
+Open **New order** for the multilingual voice, upload, text, review and confirmation flow. **Owner tools** contains the additional features. Navigating between these two views keeps order text in memory. Edits or importing a conversation replace the current draft. Navigating to Overview, Orders or Stock discards unsaved edits. Run `npm ci` in `frontend` after upgrading, then restart both servers. There is no new database migration.
+
+| Sarvam product | Bakery feature | Code location | Live verification |
+| --- | --- | --- | --- |
+| Saaras v4 | Short order transcription | `backend/sarvam_service.py` · `transcribe` | Existing integration, mocked regression only in Phase 6 |
+| Sarvam-105B | Validate an unsaved draft | `backend/sarvam_service.py` · `parse_order` | Live in the signed-in browser, reviewed one Milk Bun without saving |
+| Bulbul v4 Flash | Confirmation preview | `backend/sarvam_service.py` · `speak` | Existing integration, mocked regression only in Phase 6 |
+| Sarvam Translate | Owner translation alongside original | `backend/owner_auth.py
+| Sarvam Translate | Owner translation alongside original | `backend/agents.py
+| Sarvam Translate | Owner translation alongside original | `backend/dubbing.py
+| Sarvam Translate | Owner translation alongside original | `backend/test_auth.py
+| Sarvam Translate | Owner translation alongside original | `backend/test_phase6.py
+| Sarvam Translate | Owner translation alongside original | `backend/owner_tools.py` · `translate` | Prior live Hindi example |
+| Dictate | Editable shift note | `backend/owner_tools.py` · `dictate` | Prior live English speech |
+| Document AI | Supplier invoice draft | `backend/owner_tools.py` · `invoice`, `invoice_result` | Prior live one-page extraction |
+| Prism | Advisory order priority | `backend/owner_tools.py` · `priority` | Prior live classification |
+| Token Factory · Gemma 4 | Purchase draft from shortages | `backend/owner_tools.py` · `purchase_list` | Prior live inference with local test demand |
+| Voice Agents | Owner-assisted customer conversation and reply import | `backend/agents.py` · `frontend/src/Extras.jsx` | Blocked on workspace and committed agent configuration. Mocked session contract only |
+| Content Studio | Dub an announcement, inspect progress and play WAV | `backend/dubbing.py` · `frontend/src/Extras.jsx` | Live English to Hindi and Tamil. Tamil playback passed with a wording issue |
+| Indus Cowork | Editable daily checklist | `backend/agents.py` · `frontend/src/Extras.jsx` | Live agent discovery returned HTTP 200 and zero agents. Task generation mocked only |
+
+### Customer voice intake
+
+Use the [Voice Agents setup and prompt](VOICE_AGENT.md) and [Web SDK guide](https://docs.sarvam.ai/voice-agents/deploy/sdks/web). Set `SARVAM_VOICE_ORG_ID`, `SARVAM_VOICE_WORKSPACE_ID`, `SARVAM_VOICE_APP_ID` and `SARVAM_VOICE_VERSION` in the root environment. Use `SARVAM_VOICE_API_KEY` only if the current Sarvam key does not belong to that workspace. Keep both keys on the backend. The app has no agent creation or write tools.
+
+**Check voice setup** verifies local configuration. The owner-only proxy requests a signed session for the configured agent and version when the owner starts a call. The browser receives the temporary connection grant. The SDK is stopped on exit or after a 50-second client timer. Timers cannot guarantee a billing ceiling. [Voice pricing](https://docs.sarvam.ai/voice-agents/pricing) lists ₹3.50 per started 60-second pulse before GST on pay as you go. No call was placed. The four settings above were absent, so workspace entitlement and the real agent's behavior remain unverified. Missing configuration does not establish account denial.
+
+Only customer replies can be imported. Verify their context before parsing. The voice agent has no OrderMind credentials or save, availability or production tool. The external agent instructions and lack of connectors must be checked in Sarvam before use.
+
+### Announcement dubbing
+
+Choose source and destination, then a single-speaker WAV, M4A or MP3 between 1 and 10 seconds, at most 10 MiB. Preview it before **Start paid dub**. **Check dub status** reads the existing job. Play the resulting audio and verify the wording. Dismissal only clears the local ticket. The backend retains at most 100 tickets for one hour in one process. A restart invalidates tickets. Check Content Studio before resubmitting an uncertain or expired job.
+
+`POST /api/ai/dubs` creates, uploads and starts one [Content Studio dubbing job](https://docs.sarvam.ai/creative/api/dubbing/overview). `GET /api/ai/dubs/{ticket}` returns progress, export status or the WAV. It uses the Ishita preset, one target, no voice cloning and no editor flow. Dubbing maps Odia to `or-IN`. Storage grants stay on the server. The upload receives no API key.
+
+Two jobs ran using the same 2.084-second local synthetic announcement, “Fresh bread is ready.” The first creation attempt stopped before upload when the service returned an S3 hostname. After allowing the specific studio bucket, the backend completed a Hindi dub and the browser completed a Tamil dub. Hindi said “ताज़ा ब्रेड तैयार है”. The Tamil result sounded like “bread ready” and omitted “fresh”. Both WAVs decoded and the browser played the Tamil result to the end. No announcement was published.
+
+At ₹40 per minute per target, the two jobs total roughly ₹2.78 by raw duration, or ₹4 if each clip rounds up to three seconds. Sarvam bills whole seconds. These are estimates before tax. One additional live order parse was made. Exact token usage, credit balance and debit were unavailable. No Voice Agents call or Cowork run was made.
+
+### Cowork daily checklist
+
+Create a dedicated agent in **Indus Cowork** without tools, connectors, credentials or scheduled actions. Share it with the workspace key's user. Configure `SARVAM_COWORK_AGENT_ID` with that agent ID and restart FastAPI. [Sarvam distinguishes Cowork agents from managed agents](https://docs.sarvam.ai/managed-agents/cli/commands). The owner must verify the agent's origin and permissions in Cowork. A visible agent alone does not prove its origin or run access.
+
+`GET /api/ai/cowork/access` checks the [authenticated agent list](https://docs.sarvam.ai/managed-agents/authentication). During verification `GET /v2/agents` returned `total: 0` and no agent ID was configured. No account-wide entitlement conclusion is possible. `POST /api/ai/cowork/tasks` uses the [conversation and response endpoints](https://docs.sarvam.ai/managed-agents/features/send-messages) only if configured. It summarizes all unproduced orders and recipe shortages from a read-only snapshot. No customer contact details or free-text instructions are sent. The list is an editable suggestion, with no automatic purchases, production or updates. Empty demand skips inference. The backend stops waiting after a bounded number of status checks. A remote run can continue after a timeout.
+
+### Phase 6 verification
+
+- 39 offline backend tests passed, including a temporary PostgreSQL cluster, mocked agent and dubbing contracts, language regression and authorization tests. Frontend lint and production build passed.
+- All 29 private HTTP operations on the running server returned 401 without credentials. Invalid tokens were rejected on all three new product groups. The offline non-owner tests returned 403 across private operations.
+- A signed-in browser restored the real owner session. Verified the prior order, separate tools, access errors, dubbing playback, unsaved parse, five shortages and disabled save before confirmation. Checked 375 px and 1280 px viewports. No additional order was saved through the browser.
+- Hosted PostgreSQL was exercised through the actual backend handler functions with one shared connection and forced rollback, outside the HTTP authentication layer. A separate temporary Milk Bun order received 4 g butter, 45 g flour, 25 ml milk, 6 g sugar and 0.7 g yeast. Each receipt was retried. Starting production twice issued exactly five deductions in total. The transaction contained two orders and ten movements. A fresh connection after rollback confirmed one original **Phase Five Test** order, zero movements and no temporary order. No Phase 6 test data persisted in Supabase.
 
 ## Project structure
 
@@ -86,7 +140,7 @@ npm ci
 npm run dev
 ```
 
-Open [http://127.0.0.1:5173](http://127.0.0.1:5173). The starter page displays `Backend connected` when the API is reachable.
+Open [http://127.0.0.1:5173](http://127.0.0.1:5173). Sign in after configuring the owner below. Run `npm ci` again when upgrading from Phase 4.
 
 ## Local endpoints
 
@@ -115,13 +169,41 @@ Keep credentials in the root `.env` file. All `.env` files other than the exampl
 1. In the Supabase SQL Editor, apply [the initial schema](supabase/migrations/20261225064907_bakery.sql) followed by [the Phase 4 migration](supabase/migrations/20261226142326_stock_policy.sql) once as database owner. Existing Phase 3 installations need only the second file. Keep the private `bakery` schema outside exposed Data API schemas.
 2. Run [seed.sql](supabase/seed.sql) in the same SQL Editor. Repeating the seed skips existing records. The initial catalog contains Chocolate Cake, Vanilla Cake and Milk Bun by the piece, plus Butter Biscuits by kilogram. Recipe quantities represent one sales unit. Inventory changes use signed quantities in the ingredient's unit.
 3. In the project **Connect** panel, copy the PostgreSQL direct connection URI or the session pooler URI for IPv4. Use the same owner role as the migration, URL-encode special characters in the database password and require TLS with `sslmode=require`. Set the full URI as `SUPABASE_DB_URL` in the root `.env`. Restart FastAPI. The backend connects with Psycopg. A Supabase API key cannot substitute for the database URI.
-4. Open [products](http://127.0.0.1:8000/api/products) and verify four products on a fresh project. Use [FastAPI docs](http://127.0.0.1:8000/docs) to test the order routes. Keep this unauthenticated testing service on loopback.
+4. Set up the owner below. Use the **Authorize** control in [FastAPI docs](http://127.0.0.1:8000/docs) with a current owner access token to check that `GET /api/products` returns four products on a fresh project. Keep the service on loopback.
 
 The SQL Editor procedure applies the files manually. If you manage migrations with the Supabase CLI, use its migration workflow instead of applying the same SQL twice. [Connections](https://supabase.com/docs/guides/database/connecting-to-postgres) · [Migrations](https://supabase.com/docs/guides/deployment/database-migrations) · [Seeding](https://supabase.com/docs/guides/local-development/seeding-your-database)
 
+## Phase 5 owner setup
+
+No additional migration is required after Phase 4. Use the same Supabase project for Auth and the database.
+
+1. In Supabase **Authentication > Providers**, enable email/password. Disable public signup for a private bakery. Under **Authentication > Users**, add the intended owner with a strong password. Confirm the email through the configured verification flow or auto-confirm only a verified owner. Copy the user UID from that row.
+2. In the root `.env`, set the three values below. Copy the project URL from **Connect** and the publishable key from **Settings > API Keys**. Leave the existing `SUPABASE_DB_URL` and `SARVAM_API_KEY` on the backend. Never use a secret key, service role key or database password as the publishable key. No owner password belongs in an environment file.
+
+```dotenv
+SUPABASE_URL=https://YOUR_PROJECT_REF.supabase.co
+SUPABASE_PUBLISHABLE_KEY=sb_publishable_REPLACE_ME
+SUPABASE_OWNER_ID=REPLACE_WITH_USER_UUID
+```
+
+3. Restart FastAPI and sign in on the React page with the owner's email and password. To transfer access, replace the owner UUID and restart all backend workers. Revoke the former account's sessions in Supabase. Never paste tokens in chat, URLs or source control.
+
+The browser uses [Supabase password sign-in](https://supabase.com/docs/reference/javascript/auth-signinwithpassword) with tab session storage and automatic token refresh. Sign out before leaving a shared device. Only the project URL and [publishable key](https://supabase.com/docs/guides/api/api-keys) are returned by public `GET /api/auth/config`. Health and local API documentation are also public. The client sends the access token in the Authorization bearer header. FastAPI calls the [Auth user endpoint](https://supabase.com/docs/reference/javascript/auth-getuser) on each private request, including `GET /api/auth/owner`, catalog, orders, inventory and all AI integrations. It compares the verified user ID to the server setting. Missing or rejected sessions get 401, other users get 403 and configuration or verification failures block access with 503. User metadata cannot grant access. Do not deploy this local setup publicly.
+
+### Dashboard walkthrough
+
+- **Overview** shows five recent orders, pending shortages, balances and six movements. Refresh to fetch current data. **Orders** shows up to 100 saved orders. Select a row for details and current production requirements.
+- **New order** opens the multilingual workspace. Type or record an order. Review the unsaved draft, resolve questions and compare the recipe with stock. Check the review box and select **Confirm and save order**. Leaving this workspace discards unsaved edits.
+- Reopen the order and verify stock is unchanged. **Stock** shows low balances, shortages and the latest 50 movements. Use **Record stock received** only for actual receipts. Retry a failed receipt without editing or leaving the form to reuse its request ID. After an uncertain network result, check history before starting a fresh receipt.
+- On the saved order, check the recipe, acknowledge ingredient use and select **Record production and deduct stock** only when issuing ingredients. Check balances and history again. Sign out and reload to check access is closed.
+
+### Phase 5 verification scope
+
+The offline suite mocks Supabase Auth for boundary tests and substitutes an authorized owner for existing business tests. It checks every private route against missing and non-owner sessions. The browser walkthrough used a temporary Auth HTTP fixture with the real Supabase JS client, local PostgreSQL and one live Sarvam parse. Two chocolate cakes used 360 g flour only after production. Phone-width checks covered saved order details and stock. A subsequent hosted check verified owner sign-in, a live Sarvam clarification and corrected parse, catalog review, explicit saving of one Phase Five Test milk bun, and retrieval after a page reload. All eight ingredient balances stayed at zero. The dashboard showed five shortages and blocked production. The test order remains in pending demand. Hosted production, receipts and token renewal after expiry were not exercised in Phase 5.
+
 ## Review and save
 
-1. Parse an order on the testing page. Correct missing details in the input and parse again if clarification is needed. For example, change “some buns” to “two milk buns”.
+1. Parse an order on the New order page. Correct missing details in the input and parse again if clarification is needed. For example, change “some buns” to “two milk buns”.
 2. Select **Review against catalog**. Check the matched products and quantities against the original text. Names and aliases match case-insensitively. Omitted units are accepted for piece counts only. Weight requires explicit kg. Quantities must be positive, with whole pieces or up to three decimals for kg.
 3. Check **I reviewed the items and order details** and select **Confirm and save order**. The page displays the saved UUID after the transaction commits. A retry of the same confirmation reuses its UUID. Editing the source starts a fresh draft.
 
@@ -137,9 +219,9 @@ Save validates the draft and catalog again. Customer details, order and lines co
 
 ## Ingredients and stock
 
-**Access limitation.** FastAPI has no user authentication or role checks. Anyone who can reach it can read orders and confirm order, receipt and production writes. CORS and confirmation flags do not authenticate users. The backend uses the database owner connection, which bypasses RLS. Keep the service local and the database URI in the root `.env`. Movement history records a reason, time and IDs but cannot establish the operator's identity.
+The database connection uses the migration role and can bypass RLS. Keep the bakery schema private. All application reads and writes go through owner verification. Movements record a reason, time and IDs. They do not store an operator UUID.
 
-The testing page shows the current recipe breakdown before confirmation. Two Vanilla Cakes and 0.5 kg of Butter Biscuits need 2 × 200 g + 0.5 × 530 g = 665 g of flour. With 600 g available the shortage is 65 g. Review covers the proposed order alone. Use the requirements endpoint for combined confirmed demand. Each calculation uses the current recipe per sales unit. Missing recipes, incompatible units and fractional ingredient pieces block calculation. Review recipe changes before starting production.
+The New order page shows the current recipe breakdown before confirmation. Two Vanilla Cakes and 0.5 kg of Butter Biscuits need 2 × 200 g + 0.5 × 530 g = 665 g of flour. With 600 g available the shortage is 65 g. Review covers the proposed order alone. Use the requirements endpoint for combined confirmed demand. Each calculation uses the current recipe per sales unit. Missing recipes, incompatible units and fractional ingredient pieces block calculation. Review recipe changes before starting production.
 
 Stock starts at zero and equals the sum of signed movements. The sample reorder levels in `bakery.ingredients.low_threshold` are editable in SQL in each ingredient's own unit. Low stock means available quantity is at or below that level. The plan also flags projected low stock after use. Orders can be confirmed during shortages. Production requires enough stock for every ingredient.
 
@@ -176,7 +258,7 @@ For production, supply the saved order UUID in the path and send this body only 
 
 Production locks the order and ingredient rows in a stable order, rechecks balances and records all deductions in one transaction. A shortage returns 409 with no deductions. Repeating production returns the prior movements with `already_produced` set to true. Each order can be produced once in full. Use the API for all writes so every writer follows the same locks.
 
-## AI testing page
+## New order
 
 1. Record on localhost with microphone permission or upload audio. Review the clip and click **Transcribe audio**. Recording stops automatically after 29 seconds.
 2. Edit the transcript, type a new order or choose a sample. Click **Parse order**. Review the JSON and clarify any questions by editing and parsing again.
@@ -184,7 +266,7 @@ Production locks the order and ingredient rows in a stable order, rechecks balan
 
 ### Order language and end-to-end checklist
 
-Select **Order language** before recording or choosing the example. The reusable `OrderLanguage` component reads the catalog from `GET /api/ai/languages`. The testing page remembers the selection locally under `orderLanguage`. A future dashboard can reuse this selector. English uses `en-IN` and `simran_en_customer`. Tanglish uses automatic code-mixed recognition, a Tamil parsing hint and Tamil preview. The default detection option preserves automatic recognition and English preview.
+Select **Order language** before recording or choosing the example. The reusable `OrderLanguage` component reads the catalog from `GET /api/ai/languages`. The New order page remembers the selection locally under `orderLanguage`. New order and Owner tools share this selector. English uses `en-IN` and `simran_en_customer`. Tanglish uses automatic code-mixed recognition, a Tamil parsing hint and Tamil preview. The default detection option preserves automatic recognition and English preview.
 
 Use each row as a separate manual test. The examples deliberately request the same products for comparison. The boxes track manual checks, independent of the offline suite.
 
@@ -231,7 +313,7 @@ Errors use HTTP 413 for excess upload size, 415 for unsupported extensions, 422 
 
 ## Owner tools
 
-Install the updated backend requirements (including Pillow and pypdf) and restart FastAPI. Each tool uses the existing backend `SARVAM_API_KEY`. The page sends content only when you ask for that operation. These tools share the local testing API's lack of user authentication. Keep the server on loopback. Drafts and edits live in page memory. Reloading clears them.
+Install the updated backend requirements (including Pillow and pypdf) and restart FastAPI. Each tool uses the existing backend `SARVAM_API_KEY`. The page sends content only when you ask for that operation. These tools require an owner session. Keep the server on loopback. Drafts and edits live in page memory. Reloading clears them.
 
 All routes below use the prefix `/api/ai`. They never call order or stock write endpoints.
 
@@ -268,7 +350,7 @@ From `backend/` with the virtual environment active, run the offline suite. Put 
 python -m unittest -v
 ```
 
-The optional live AI smoke test spends Sarvam credits. Each case makes up to three provider calls and uses the generated speech as transcription input. Inspect the output for accuracy.
+The optional live AI smoke test prompts for the signed-in owner access token with hidden input and spends Sarvam credits. Each case makes up to three provider calls and uses the generated speech as transcription input. Inspect the output for accuracy.
 
 ```bash
 python -X utf8 live_smoke.py --live --case Tamil

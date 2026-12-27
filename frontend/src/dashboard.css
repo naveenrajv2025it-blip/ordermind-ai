@@ -1,0 +1,51 @@
+body { color:#223c32; background:#f8f6f0 }
+.signin { display:grid; grid-template-columns:1fr 1fr; min-height:100svh; align-items:center }
+.poster { align-self:stretch; display:grid; place-content:center; justify-items:center; text-align:center; color:#fff3d9; background:radial-gradient(ellipse at top,#34614c,#173d31 75%); padding:40px 0 }
+.poster h1 { font-size:clamp(44px,5vw,82px); margin:30px 0 48px; line-height:1.06 }
+.poster .row { gap:24px; color:#f1b476 }
+.seal { display:flex; align-items:end; color:#f7c28b; padding:54px 24px 32px; border:1px solid #f7c28b88; border-radius:150px 150px 12px 12px; outline:1px solid #f7c28b66; outline-offset:7px }
+.seal svg:first-child { transform:rotate(-65deg) }
+.seal svg:last-child { transform:scaleX(-1) rotate(-65deg) }
+.signin form { width:min(390px,86%); margin:40px auto }
+.signin .brand { margin-bottom:58px }
+.signin input { width:100%; padding:12px; border-radius:9px; font:inherit; border:1px solid #d8d4ca; margin-bottom:8px }
+.signin button { margin-top:22px }
+.brand { flex-wrap:nowrap }
+nav { display:flex; gap:4px }
+nav button { border-color:transparent; background:none }
+nav [aria-current] { background:#e2ebe1; color:#224e37 }
+.heading { margin:34px 0 26px }
+.heading h1 { margin:0 }
+.heading .primary { width:auto; padding:10px 18px }
+section { box-shadow:0 4px 12px #33231804; overflow-wrap:anywhere }
+.entry { display:flex; align-items:center; justify-content:space-between; gap:10px; font-size:15px; padding:13px 0; width:100%; border:0; border-top:1px solid #eeeae2; border-radius:0; text-align:left; flex-wrap:nowrap }
+.entry small { display:block; font-weight:400; color:#676963; font-size:13px; margin-top:3px }
+.entry span { min-width:0 }
+.entry > :last-child { flex-shrink:0 }
+mark { color:#993c18; background:#fcebdc; padding:4px 9px; font-size:13px; font-weight:600; border-radius:12px }
+.success { background:#e5f0e4; color:#244933; padding:16px; border-radius:10px }
+.detail, details, .draft { margin:18px 0 }
+.draft { display:grid; gap:5px }
+summary { color:#994221; font-weight:600; cursor:pointer; padding:9px 0 }
+select { max-width:100%; min-width:0 }
+@media(max-width:850px) {
+  .signin { display:flex; flex-direction:column }
+  .poster { display:none }
+  .signin form { margin:auto; padding:32px 0 }
+  nav { order:3; justify-content:space-between; width:100% }
+  nav button { flex-direction:column; font-size:12px; padding:8px 5px; gap:4px; flex:1; white-space:nowrap }
+  header { padding:16px 0 8px }
+  .heading { margin:20px 0 }
+  .columns { display:block }
+  .entry { font-size:14px }
+  .brand { font-size:18px }
+  fieldset { padding:6px }
+}
+
+section input[type=file]:not([hidden]) { display:block; margin:10px 0; font-weight:400 }
+section select { min-height:42px }
+@media(max-width:420px) {
+  nav { gap:0 }
+  nav button { font-size:11px; padding-inline:3px }
+  .entry > :last-child { max-width:55%; overflow-wrap:anywhere }
+}

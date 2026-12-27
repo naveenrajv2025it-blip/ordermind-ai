@@ -12,12 +12,15 @@ from pypdf import PdfWriter
 from sarvamai.core.api_error import ApiError
 
 from main import app
+from owner_auth import require_owner
 from sarvam_service import SarvamService, get_service
 from test_ai import wav
 
 
 class OwnerTests(TestCase):
     def setUp(self):
+        app.dependency_overrides[require_owner] = lambda: None
+        self.addCleanup(app.dependency_overrides.pop, require_owner)
         self.sdk = Mock()
         self.service = SarvamService(self.sdk)
         app.dependency_overrides[get_service] = lambda: self.service

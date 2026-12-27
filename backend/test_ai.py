@@ -12,6 +12,7 @@ from fastapi.testclient import TestClient
 from sarvamai.core.api_error import ApiError
 
 from main import app
+from owner_auth import require_owner
 from languages import LANGUAGES
 from sarvamai import SarvamAI
 from sarvam_service import SarvamService, get_service
@@ -27,11 +28,13 @@ def wav(seconds):
 
 class OfflineTests(unittest.TestCase):
     def setUp(self):
+        app.dependency_overrides[require_owner] = lambda: None
+        self.addCleanup(app.dependency_overrides.pop, require_owner)
         self.sdk = Mock()
         app.dependency_overrides[get_service] = lambda: SarvamService(self.sdk)
         self.client = TestClient(app)
         self.addCleanup(self.client.close)
-        self.addCleanup(app.dependency_overrides.clear)
+        self.addCleanup(app.dependency_overrides.pop, get_service, None)
 
     def test_health_and_cors(self):
         self.assertEqual(self.client.get("/health").json()["status"], "ok")
@@ -117,6 +120,6 @@ class OfflineTests(unittest.TestCase):
 
     @patch.dict("os.environ", SARVAM_API_KEY="")
     def test_missing_key(self):
-        app.dependency_overrides.clear()
+        app.dependency_overrides.pop(get_service)
         get_service.cache_clear()
         self.assertEqual(self.client.post("/api/ai/parse-order", json={"text": "Two buns"}).status_code, 503)

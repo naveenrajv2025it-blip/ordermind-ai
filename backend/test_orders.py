@@ -17,6 +17,7 @@ from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
 from main import app
+from owner_auth import require_owner
 from orders import resolve
 from sarvam_service import get_service, SarvamService
 from test_ai import wav
@@ -38,6 +39,10 @@ def example():
 
 
 class OrderRules(unittest.TestCase):
+    def setUp(self):
+        app.dependency_overrides[require_owner] = lambda: None
+        self.addCleanup(app.dependency_overrides.pop, require_owner)
+
     def test_unavailable(self):
         with patch.dict(os.environ, SUPABASE_DB_URL=""), TestClient(app) as client:
             self.assertEqual(client.get("/api/products").status_code, 503)
@@ -96,6 +101,8 @@ class PostgresFlow(unittest.TestCase):
         cls.addClassCleanup(cls.client.close)
 
     def setUp(self):
+        app.dependency_overrides[require_owner] = lambda: None
+        self.addCleanup(app.dependency_overrides.pop, require_owner)
         self.db.execute("truncate bakery.customers cascade")
 
     def counts(self):

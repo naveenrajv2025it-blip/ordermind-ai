@@ -1,6 +1,7 @@
 """Opt-in tests using real Sarvam credits, with synthetic customer-free data."""
 
 import argparse
+from getpass import getpass
 from io import BytesIO
 import json
 import wave
@@ -51,6 +52,9 @@ if __name__ == "__main__":
     parser.add_argument("--live", action="store_true", required=True, help="Authorize real Sarvam API usage")
     parser.add_argument("--case", choices=CASES, action="append", help="Restrict test to selected languages")
     args = parser.parse_args()
-    with TestClient(app) as client:
+    token = getpass("Owner access token: ")
+    with TestClient(app, headers={"Authorization": "Bearer " + token}) as client:
+        if not check(client.get("/api/auth/owner")):
+            raise SystemExit(1)
         results = [run_case(client, name) for name in args.case or CASES]
     raise SystemExit(0 if all(results) else 1)

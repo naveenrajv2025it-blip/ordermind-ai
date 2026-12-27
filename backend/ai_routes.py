@@ -21,8 +21,10 @@ CODECS = {
 }
 
 
-def validate_audio(audio: bytes, filename: str) -> str:
+def validate_audio(audio: bytes, filename: str, *, announcement=False) -> str:
     codec = CODECS.get(Path(filename).suffix.lower())
+    if announcement and codec not in {"wav", "mp3", "x-m4a"}:
+        raise HTTPException(415, "Use WAV, MP3 or M4A for announcements.")
     if not codec:
         raise HTTPException(415, "Unsupported audio format.")
     if not audio:
@@ -38,6 +40,8 @@ def validate_audio(audio: bytes, filename: str) -> str:
                 duration += frame.samples / frame.sample_rate
                 if duration > MAX_AUDIO_SECONDS + 0.05:
                     raise HTTPException(422, "Audio must be 30 seconds or shorter.")
+            if announcement and not 1 <= duration <= 10:
+                raise HTTPException(422, "Announcements must be 1 to 10 seconds long.")
             if duration <= 0:
                 raise HTTPException(422, "Audio file has no playable samples.")
     except (av.error.FFmpegError, ValueError, ZeroDivisionError):
@@ -50,14 +54,14 @@ def languages():
     return LANGUAGES
 
 
-def read_audio(file: UploadFile):
+def read_audio(file: UploadFile, *, announcement=False):
     if file.size is not None and file.size > MAX_AUDIO_BYTES:
         raise HTTPException(413, "Audio must be 10 MiB or smaller.")
     audio = file.file.read(MAX_AUDIO_BYTES + 1)
     if len(audio) > MAX_AUDIO_BYTES:
         raise HTTPException(413, "Audio must be 10 MiB or smaller.")
     filename = "clip" + Path(file.filename or "").suffix.lower()
-    codec = validate_audio(audio, filename)
+    codec = validate_audio(audio, filename, announcement=announcement)
     return audio, filename, codec
 
 

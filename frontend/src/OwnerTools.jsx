@@ -56,7 +56,7 @@ export default function OwnerTools({ request, text, languages, selection, busy, 
   }
 
   return <>
-    <h2>Owner tools</h2>
+
     {error && <p role="alert">{error}</p>}
     <section>
       <h2>Order translation and priority</h2>

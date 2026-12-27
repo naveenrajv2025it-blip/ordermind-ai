@@ -1,221 +1,100 @@
-import { useEffect, useRef, useState } from 'react'
-import OrderReview from './OrderReview'
-import OwnerTools from './OwnerTools'
-import OrderLanguage from './OrderLanguage'
-import { summary } from './summary'
-import { AudioLines, Braces, Croissant, Mic, Square, Upload, Volume2, WandSparkles } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { ArrowRight, Croissant, Wheat, ChefHat, CakeSlice, Utensils } from 'lucide-react'
+import { api, authClient } from './api'
+import Dashboard from './Dashboard'
+import './dashboard.css'
 
-const base = (import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000').replace(/\/$/, '')
-
-async function request(path, data) {
-  const upload = data instanceof FormData
-  const response = await fetch(base + '/api/ai/' + path, {
-    method: data === undefined ? 'GET' : 'POST',
-    headers: upload ? {} : { 'Content-Type': 'application/json' },
-    body: upload ? data : JSON.stringify(data),
-    signal: AbortSignal.timeout(60000),
-  })
-  if (!response.ok) {
-    const { detail } = await response.json().catch(() => ({}))
-    throw new Error(typeof detail === 'string' ? detail : 'Check your input and try again.')
-  }
-  return path === 'speak' ? response.blob() : response.json()
+function Brand() {
+  return <strong className="brand"><Croissant size={30}/>OrderMind AI</strong>
 }
-
-function Player({ clip }) {
-  const player = useRef(null)
-  useEffect(() => {
-    const src = URL.createObjectURL(clip)
-    player.current.src = src
-    return () => URL.revokeObjectURL(src)
-  }, [clip])
-  return <audio controls ref={player} />
-}
-
 
 export default function App() {
-  const [status, setStatus] = useState('Checking backend…')
-  const [busy, setBusy] = useState('')
+  const [owner, setOwner] = useState(null)
+  const [busy, setBusy] = useState('Checking session…')
   const [error, setError] = useState('')
-  const [file, setFile] = useState(null)
-  const [transcript, setTranscript] = useState(null)
-  const [text, setText] = useState('')
-  const [order, setOrder] = useState(null)
-  const [languages, setLanguages] = useState({})
-  const [selection, setSelection] = useState(() => localStorage.getItem('orderLanguage') || '')
-  const language = selection === 'tanglish' ? 'ta-IN' : selection || 'en-IN'
-  const locale = languages[language]
-  const [message, setMessage] = useState('')
-  const [voice, setVoice] = useState(null)
-  const recorder = useRef(null)
-  const upload = useRef(null)
 
   useEffect(() => {
-    const controller = new AbortController()
-    fetch(base + '/api/ai/languages', { signal: controller.signal })
-      .then(response => response.json())
-      .then(setLanguages)
-      .catch(() => { if (!controller.signal.aborted) setError('Could not load order languages. Refresh to retry.') })
-    fetch(base + '/health', { signal: controller.signal })
-      .then(response => response.json())
-      .then(data => setStatus(data.status === 'ok' ? 'Backend connected' : 'Backend unavailable'))
-      .catch(() => { if (!controller.signal.aborted) setStatus('Backend unavailable') })
+    let active = true
+    let subscription
+    function denied(event) {
+      setOwner(null)
+      setError(event.detail === 403 ? 'Only the designated bakery owner can access this workspace.' : 'Session expired. Sign in again.')
+    }
+    window.addEventListener('access-denied', denied)
+    async function start() {
+      try {
+        const client = await authClient()
+        if (!active) return
+        subscription = client.auth.onAuthStateChange((event) => {
+          if (event === 'SIGNED_OUT') setOwner(null)
+        }).data.subscription
+        if ((await client.auth.getSession()).data.session) {
+          const account = await api('auth/owner')
+          if (active) setOwner(account)
+        }
+      } catch (err) {
+        if (active) setError(err.message)
+      } finally {
+        if (active) setBusy('')
+      }
+    }
+    start()
     return () => {
-      controller.abort()
-      recorder.current?.stream.getTracks().forEach(track => track.stop())
+      active = false
+      subscription?.unsubscribe()
+      window.removeEventListener('access-denied', denied)
     }
   }, [])
 
-  function edit(value) {
-    setText(value)
-    setOrder(null)
-    setMessage('')
-    setVoice(null)
+  async function login(event) {
+    event.preventDefault()
+    const form = new FormData(event.currentTarget)
+    setBusy('Signing in…')
     setError('')
-  }
-
-  function selectFile(next) {
-    if (!next || !next.size || next.size > 10 * 1024 * 1024) {
-      setError('Select a non-empty audio file up to 10 MiB.')
-      return
-    }
-    setFile(next)
-    setTranscript(null)
-    edit('')
-  }
-
-  async function record(onClip, mode) {
-    if (busy === mode) {
-      recorder.current.stop()
-      setBusy('finishing')
-      return
-    }
-    setError('')
-    setBusy('permission')
-    let stream
     try {
-      stream = await navigator.mediaDevices.getUserMedia({ audio: true })
-      const mic = new MediaRecorder(stream)
-      recorder.current = mic
-      const chunks = []
-      mic.ondataavailable = event => chunks.push(event.data)
-      const timer = setTimeout(() => {
-        if (mic.state === 'recording') mic.stop()
-      }, 29000)
-      mic.onstop = () => {
-        clearTimeout(timer)
-        stream.getTracks().forEach(track => track.stop())
-        const ext = mic.mimeType.includes('mp4') ? 'mp4' : mic.mimeType.includes('ogg') ? 'ogg' : 'webm'
-        onClip(new File(chunks, 'recording.' + ext, { type: mic.mimeType }))
-        setBusy('')
-      }
-      mic.start()
-      setBusy(mode)
-    } catch {
-      stream?.getTracks().forEach(track => track.stop())
-      setBusy('')
-      setError('Microphone unavailable. Check browser permission or upload a recording.')
-    }
-  }
-
-  async function run(action) {
-    setError('')
-    setBusy(action)
-    try {
-      if (action === 'transcribe') {
-        const body = new FormData()
-        body.append('file', file)
-        if (selection && selection !== 'tanglish') body.append('language_code', language)
-        const result = await request(action, body)
-        setTranscript(result)
-        edit(result.transcript)
-        if (!result.transcript) setError('No speech detected. Try a clearer clip.')
-      } else if (action === 'parse-order') {
-        const result = await request(action, { text, language_code: selection ? language : null })
-        setOrder(result)
-        setMessage(summary(result, locale))
-        setVoice(null)
-      } else {
-        setVoice(await request(action, { text: message, language_code: language }))
-      }
+      const client = await authClient()
+      const { error } = await client.auth.signInWithPassword({
+        email: form.get('email').trim(), password: form.get('password'),
+      })
+      if (error) throw new Error(error.message)
+      setOwner(await api('auth/owner'))
     } catch (err) {
-      setError(err.name === 'TimeoutError' ? 'Request timed out.' : err.message)
+      setError(err.message)
     } finally {
       setBusy('')
     }
   }
 
-  const locked = Boolean(busy)
-  const recording = busy === 'recording'
-  return <main>
-    <header><strong><Croissant size={29} /> OrderMind AI</strong><small role="status">{status}</small></header>
-    <h1>Order testing</h1>
-    <OrderLanguage languages={languages} value={selection} disabled={locked} onChange={next => {
-      const nextLocale = languages[next === 'tanglish' ? 'ta-IN' : next || 'en-IN']
-      if (order && message === summary(order, locale)) setMessage(summary(order, nextLocale))
-      localStorage.setItem('orderLanguage', next)
-      setSelection(next)
-      setVoice(null)
-      setTranscript(null)
-    }} />
-    {error && <p role="alert">{error}</p>}
-    <div className="columns">
-      <section>
-        <h2><AudioLines /> Order input</h2>
-        <div className="row">
-          <button disabled={locked && !recording} onClick={() => record(selectFile, 'recording')}>
-            {recording ? <Square /> : <Mic />} {recording ? 'Stop recording' : 'Record audio'}
-          </button>
-          <button disabled={locked} onClick={() => upload.current.click()}><Upload /> Upload file</button>
-          <input hidden type="file" ref={upload} accept="audio/*,.webm,.mp4" onChange={event => {
-            if (event.target.files.length) selectFile(event.target.files[0])
-            event.target.value = ''
-          }} />
-        </div>
-        <p className="hint">{recording ? 'Recording… stops automatically after 29 seconds.' : 'Up to 30 seconds · 10 MiB maximum'}</p>
-        {file && <>
-          <small>{file.name}</small><Player clip={file} />
-          <button disabled={locked || Boolean(transcript)} onClick={() => run('transcribe')}>
-            {busy === 'transcribe' ? 'Transcribing…' : 'Transcribe audio'}
-          </button>
-        </>}
-        {transcript && <p>Transcript ({transcript.language_code || 'undetected'}) · {transcript.transcript}</p>}
-        <label htmlFor="order">Order text</label>
-        <textarea id="order" disabled={locked} maxLength={2000} rows={5} value={text}
-          placeholder="Type an order or transcribe a recording…" onChange={event => edit(event.target.value)} />
-        <div className="row examples">Try an example
-          {locale && <button disabled={locked} onClick={() => edit(selection === 'tanglish'
-            ? 'Enakku rendu chocolate cake venum, innum konjam buns.' : locale.example)}>
-            {selection === 'tanglish' ? 'Tanglish' : locale.label}
-          </button>}
-        </div>
-        <button className="primary" disabled={locked || !locale || !text.trim() || Boolean(order)} onClick={() => run('parse-order')}>
-          <WandSparkles /> {busy === 'parse-order' ? 'Parsing…' : 'Parse order'}
-        </button>
-      </section>
-      <section>
-        <h2><Braces /> Structured order</h2>
-        {order ? <>
-          {order.needs_clarification && <aside><b>Needs clarification</b>
-            <ul>{order.clarification_questions.map(q => <li key={q}>{q}</li>)}</ul></aside>}
-          <pre>{JSON.stringify(order, null, 2)}</pre>
-          <OrderReview base={base} order={order} busy={busy} setBusy={setBusy} />
-        </> : <p className="empty">Parse an order to review its JSON and any questions.</p>}
-      </section>
+  async function logout() {
+    setOwner(null)
+    setBusy('Signing out…')
+    try {
+      const { error } = await (await authClient()).auth.signOut({ scope: 'local' })
+      if (error) throw error
+    } catch {
+      setError('Sign-out could not be verified. Close this tab to clear the session.')
+    } finally {
+      setBusy('')
+    }
+  }
+
+  if (owner) return <Dashboard brand={<Brand/>} logout={logout}/>
+  return <div className="signin">
+    <div className="poster" aria-hidden="true">
+      <div className="seal"><Wheat size={45}/><Croissant size={155} strokeWidth={1.2}/><Wheat size={45}/></div>
+      <h1>From first order<br/>to fresh bake.</h1>
+      <div className="row"><CakeSlice/><span>✦</span><ChefHat/><span>✦</span><Utensils/></div>
     </div>
-    <section>
-      <div className="row spread"><h2><Volume2 /> Voice preview</h2>
-        <span>{locale?.label}</span>
-      </div>
-      <textarea aria-label="Confirmation text" disabled={locked} value={message} rows={2} maxLength={1000}
-        placeholder="Enter a confirmation in the selected language or parse an order above."
-        onChange={event => { setMessage(event.target.value); setVoice(null) }} />
-      {message.length > 1000 && <p>Shorten the preview to 1,000 characters.</p>}
-      <button disabled={locked || !message.trim() || message.length > 1000 || Boolean(voice)} onClick={() => run('speak')}>
-        {busy === 'speak' ? 'Generating…' : 'Generate audio'}
-      </button>
-      {voice && <Player clip={voice} />}
-    </section>
-    <OwnerTools {...{ request, text, languages, selection, busy, setBusy, record }} />
-  </main>
+    <form onSubmit={login}>
+      <Brand/>
+      <h1>Owner sign in</h1>
+      <p>Manage orders and stock for your bakery.</p>
+      <label htmlFor="email">Email address</label>
+      <input id="email" type="email" name="email" autoComplete="username" required/>
+      <label htmlFor="password">Password</label>
+      <input id="password" name="password" type="password" autoComplete="current-password" required/>
+      {error && <p role="alert">{error}</p>}
+      <button disabled={!!busy} className="primary">{busy || 'Sign in'} <ArrowRight/></button>
+    </form>
+  </div>
 }

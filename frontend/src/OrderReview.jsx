@@ -1,6 +1,8 @@
+import { ownerFetch } from './api'
+import Draft from './Draft'
 import { useState } from 'react'
 
-export default function OrderReview({ base, order, busy, setBusy }) {
+export default function OrderReview({ onSaved, base, order, busy, setBusy }) {
   const [review, setReview] = useState(null)
   const [confirmed, setConfirmed] = useState(false)
   const [saved, setSaved] = useState(null)
@@ -17,7 +19,7 @@ export default function OrderReview({ base, order, busy, setBusy }) {
         product_ids: review.lines.map(line => line.product_id),
         draft: review.draft,
       } : order
-      const response = await fetch(base + (saving ? '/api/orders' : '/api/orders/review'), {
+      const response = await ownerFetch(base + (saving ? '/api/orders' : '/api/orders/review'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
@@ -31,7 +33,7 @@ export default function OrderReview({ base, order, busy, setBusy }) {
         }
         throw new Error(typeof data.detail === 'string' ? data.detail : 'Check the draft details.')
       }
-      if (saving) setSaved(data)
+      if (saving) { setSaved(data); onSaved(data) }
       else setReview(data)
     } catch (err) {
       setError(err.message)
@@ -41,8 +43,9 @@ export default function OrderReview({ base, order, busy, setBusy }) {
   }
 
   if (saved) return <p role="status">Saved order · {saved.id}</p>
-  if (order.needs_clarification) return <p>Edit the order text and parse again to resolve the questions.</p>
+  if (order.needs_clarification) return <p>Unsaved draft. Edit the order text and parse again to resolve the questions.</p>
   return <>
+    <h3>Unsaved draft</h3><Draft draft={order} />
     {error && <p role="alert">{error}</p>}
     {review ? <>
       <ul>{review.lines.map((line, index) =>
