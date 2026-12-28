@@ -71,7 +71,8 @@ class SarvamService:
     def transcribe(self, audio: bytes, filename: str, codec: str, language_code=None) -> Transcription:
         response = self.call(
             self.client.speech_to_text.transcribe,
-            file=(filename, audio),
+            # Python 3.14 can infer audio/vnd.wave, which Saaras rejects.
+            file=(filename, audio, f"audio/{codec}"),
             input_audio_codec=codec,
             model="saaras:v4",
             language_code=language_code or "unknown",

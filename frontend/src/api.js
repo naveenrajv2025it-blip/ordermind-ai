@@ -1,5 +1,9 @@
 import { createClient } from '@supabase/supabase-js'
 
+if (import.meta.env.PROD && !/^https:\/\/[a-z0-9.-]+\/?$/i.test(import.meta.env.VITE_API_BASE_URL || '')) {
+  throw new Error('Production requires an HTTPS API origin.')
+}
+
 export const base = (import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000').replace(/\/$/, '')
 let client
 

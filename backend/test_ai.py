@@ -12,7 +12,7 @@ from fastapi.testclient import TestClient
 from sarvamai.core.api_error import ApiError
 
 from main import app
-from owner_auth import require_owner
+from operations import protect
 from languages import LANGUAGES
 from sarvamai import SarvamAI
 from sarvam_service import SarvamService, get_service
@@ -28,8 +28,8 @@ def wav(seconds):
 
 class OfflineTests(unittest.TestCase):
     def setUp(self):
-        app.dependency_overrides[require_owner] = lambda: None
-        self.addCleanup(app.dependency_overrides.pop, require_owner)
+        app.dependency_overrides[protect] = lambda: None
+        self.addCleanup(app.dependency_overrides.pop, protect)
         self.sdk = Mock()
         app.dependency_overrides[get_service] = lambda: SarvamService(self.sdk)
         self.client = TestClient(app)
@@ -68,6 +68,8 @@ class OfflineTests(unittest.TestCase):
         response = self.client.post("/api/ai/speak", json={"text": "இரண்டு cakes", "language_code": "ta-IN"})
         self.assertEqual(response.content, clip)
         result = self.client.post("/api/ai/transcribe", files={"file": ("clip.wav", clip)})
+        self.assertEqual(self.sdk.speech_to_text.transcribe.call_args.kwargs["file"],
+                         ("clip.wav", clip, "audio/wav"))
         self.assertEqual(result.json(), {"transcript": "இரண்டு cakes", "language_code": "ta-IN"})
 
     def test_voice_requests_offline(self):

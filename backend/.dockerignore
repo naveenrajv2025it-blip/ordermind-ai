@@ -1,0 +1,7 @@
+*
+!*.py
+!requirements.txt
+!languages.json
+!Dockerfile
+test_*.py
+live_smoke.py

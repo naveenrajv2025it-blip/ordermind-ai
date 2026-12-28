@@ -8,7 +8,7 @@ export default function OwnerTools({ request, text, languages, selection, busy, 
   const [note, setNote] = useState('')
   const [raw, setRaw] = useState(false)
   const [invoice, setInvoice] = useState(null)
-  const [ticket, setTicket] = useState('')
+  const [ticket, setTicket] = useState(() => sessionStorage.getItem('invoiceTicket') || '')
   const [items, setItems] = useState(null)
   const [list, setList] = useState(null)
   const [error, setError] = useState('')
@@ -43,6 +43,7 @@ export default function OwnerTools({ request, text, languages, selection, busy, 
       const body = new FormData()
       body.append('file', invoice)
       id = (await request('invoice', body)).ticket
+      sessionStorage.setItem('invoiceTicket', id)
       setTicket(id)
     }
     for (let attempt = 0; attempt < 10; attempt++) {
@@ -104,12 +105,13 @@ export default function OwnerTools({ request, text, languages, selection, busy, 
         <input aria-label="Invoice" type="file" accept=".pdf,.jpg,.jpeg,.png" disabled={locked}
           onChange={event => {
             setInvoice(event.target.files[0])
+            sessionStorage.removeItem('invoiceTicket')
             setTicket('')
             setItems(null)
             setError('')
           }} />
         <p className="hint">One PDF page or image · 5 MiB maximum · Review only</p>
-        <button disabled={locked || !invoice || Boolean(items)} onClick={() => run('invoice', extract)}>
+        <button disabled={locked || (!invoice && !ticket) || Boolean(items)} onClick={() => run('invoice', extract)}>
           {busy === 'invoice' ? 'Extracting…' : ticket ? 'Check extraction' : 'Extract invoice draft'}
         </button>
         {items && <>

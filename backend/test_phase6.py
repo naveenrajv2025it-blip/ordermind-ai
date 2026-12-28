@@ -8,14 +8,24 @@ import httpx
 from fastapi.testclient import TestClient
 
 from main import app
-from owner_auth import require_owner
+from operations import protect
 from test_ai import wav
 
 
 class PhaseSix(TestCase):
     def setUp(self):
-        app.dependency_overrides[require_owner] = lambda: None
-        self.addCleanup(app.dependency_overrides.pop, require_owner)
+        from fastapi import HTTPException
+        refs = {}
+
+        def lookup(ticket, kind):
+            if (ticket, kind) not in refs:
+                raise HTTPException(404)
+            return refs[ticket, kind]
+
+        self.enterContext(patch("dubbing.lookup", lookup))
+        self.enterContext(patch("dubbing.remember", lambda t, k, j, target=None: refs.update({(t, k): (j, target)})))
+        app.dependency_overrides[protect] = lambda: None
+        self.addCleanup(app.dependency_overrides.pop, protect)
         self.client = self.enterContext(TestClient(app))
         self.enterContext(patch.dict(os.environ, SARVAM_API_KEY="test-only",
                                      SARVAM_COWORK_AGENT_ID="ag_test", SARVAM_VOICE_API_KEY="",

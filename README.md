@@ -1,45 +1,118 @@
 # OrderMind AI
 
-Sarvam Year-End Hackathon · Phase 6
+**Sarvam Year-End Hackathon** | [Open the live app](https://ordermind-ai-ashy.vercel.app/) (owner sign-in required) | [Demo walkthrough](DEMO.md) | **Demo video** [URL pending]
 
-OrderMind AI handles bakery orders in ten Indian languages, English and Tanglish (Tamil mixed with English).
+## The bakery problem
 
-## Technology stack
+A customer asks for two milk buns in Tanglish. The owner has to copy the order, check the recipe and work out whether there is enough flour and milk while serving the next customer. A missed quantity can turn into a shortage at baking time.
 
-| Layer | Technology |
-| --- | --- |
-| Frontend | React + Vite |
-| Backend | Python + FastAPI + Uvicorn |
-| Database | Supabase PostgreSQL |
-| Speech recognition | Sarvam Saaras (Speech-to-Text) |
-| Language understanding | Sarvam LLM |
-| Speech synthesis | Sarvam Bulbul (Text-to-Speech) |
-| Owner tools | Sarvam Translate, Dictate, Document AI Extract, Prism and Gemma 4 on Token Factory |
+## How it works
 
-Phase 5 adds Supabase Auth and an owner dashboard for one bakery. Parsing creates an in-memory draft. Saving a confirmed order adds demand without reserving or consuming ingredients. Record deliveries and production separately.
+OrderMind AI turns speech or text into an unsaved order. The owner checks the product and quantity against the catalog, sees ingredient requirements alongside stock, and explicitly confirms the order. Two Milk Buns require 90 g flour and 50 ml milk. The app shows the full recipe and highlights shortages before the owner saves. Starting production is a separate action that deducts ingredients once.
 
-## Phase 6 · Sarvam integration record
+The interface offers ten Indian languages plus English and Tanglish. See the [language test record](#order-language-and-end-to-end-checklist) for coverage.
 
-Open **New order** for the multilingual voice, upload, text, review and confirmation flow. **Owner tools** contains the additional features. Navigating between these two views keeps order text in memory. Edits or importing a conversation replace the current draft. Navigating to Overview, Orders or Stock discards unsaved edits. Run `npm ci` in `frontend` after upgrading, then restart both servers. There is no new database migration.
+## Quick setup
+
+1. Clone [the repository](https://github.com/naveenrajv2025it-blip/ordermind-ai). Install Node.js 24 and Python 3.14. Copy the root `.env.example` to `.env`.
+2. In a separate Supabase project, [apply all three migrations in order and seed the catalog](#supabase-setup-for-one-bakery).
+3. [Create the owner](#phase-5-owner-setup). Set the Supabase URL, publishable key, owner UUID, TLS database URI and Sarvam key in the root `.env`.
+4. [Run FastAPI and Vite](#local-setup) in separate terminals. Open [the local app](http://127.0.0.1:5173) and sign in. [Offline tests](#checks) use mocked Sarvam responses and temporary PostgreSQL.
+
+## Architecture
+
+- **React + Vite on Vercel** handles audio capture, editing and review. Supabase Auth issues the owner's session.
+- **FastAPI on Railway** verifies the session and owner ID, enforces limits, calls Sarvam and validates drafts with Pydantic.
+- **Supabase PostgreSQL** stores orders, recipes, stock movements, quotas and expiring job references. Recipe arithmetic and stock checks run on the backend. An invoice extraction or purchase suggestion stays a draft.
+
+## Sarvam integration record
+
+Nine products passed live feature checks during Phase 7. Voice Agents and Cowork are blocked and excluded from that count. See the [public test report](#phase-7-checks) for retries and limitations.
 
 | Sarvam product | Bakery feature | Code location | Live verification |
 | --- | --- | --- | --- |
-| Saaras v4 | Short order transcription | `backend/sarvam_service.py` · `transcribe` | Existing integration, mocked regression only in Phase 6 |
-| Sarvam-105B | Validate an unsaved draft | `backend/sarvam_service.py` · `parse_order` | Live in the signed-in browser, reviewed one Milk Bun without saving |
-| Bulbul v4 Flash | Confirmation preview | `backend/sarvam_service.py` · `speak` | Existing integration, mocked regression only in Phase 6 |
-| Sarvam Translate | Owner translation alongside original | `backend/owner_auth.py
-| Sarvam Translate | Owner translation alongside original | `backend/agents.py
-| Sarvam Translate | Owner translation alongside original | `backend/dubbing.py
-| Sarvam Translate | Owner translation alongside original | `backend/test_auth.py
-| Sarvam Translate | Owner translation alongside original | `backend/test_phase6.py
-| Sarvam Translate | Owner translation alongside original | `backend/owner_tools.py` · `translate` | Prior live Hindi example |
-| Dictate | Editable shift note | `backend/owner_tools.py` · `dictate` | Prior live English speech |
-| Document AI | Supplier invoice draft | `backend/owner_tools.py` · `invoice`, `invoice_result` | Prior live one-page extraction |
-| Prism | Advisory order priority | `backend/owner_tools.py` · `priority` | Prior live classification |
-| Token Factory · Gemma 4 | Purchase draft from shortages | `backend/owner_tools.py` · `purchase_list` | Prior live inference with local test demand |
-| Voice Agents | Owner-assisted customer conversation and reply import | `backend/agents.py` · `frontend/src/Extras.jsx` | Blocked on workspace and committed agent configuration. Mocked session contract only |
-| Content Studio | Dub an announcement, inspect progress and play WAV | `backend/dubbing.py` · `frontend/src/Extras.jsx` | Live English to Hindi and Tamil. Tamil playback passed with a wording issue |
-| Indus Cowork | Editable daily checklist | `backend/agents.py` · `frontend/src/Extras.jsx` | Live agent discovery returned HTTP 200 and zero agents. Task generation mocked only |
+| Saaras v4 | Short order transcription | `backend/sarvam_service.py` · `transcribe` | Public English WAV transcribed accurately after MIME fix |
+| Sarvam-105B | Validate an unsaved draft | `backend/sarvam_service.py` · `parse_order` | Public browser passed after retries and review, one confirmed save |
+| Bulbul v4 Flash | Confirmation preview | `backend/sarvam_service.py` · `speak` | Public English preview returned an audio player |
+| Sarvam Translate | Owner translation alongside original | `backend/owner_tools.py` · `translate` | Public Tamil to English passed after source fix |
+| Dictate | Editable shift note | `backend/owner_tools.py` · `dictate` | Public English audio returned an accurate editable note |
+| Document AI | Supplier invoice draft | `backend/owner_tools.py` · `invoice`, `invoice_result` | Public invoice extracted and recovered after restart |
+| Prism | Advisory order priority | `backend/owner_tools.py` · `priority` | Public advisory result routine, 94% |
+| Token Factory · Gemma 4 | Purchase draft from shortages | `backend/owner_tools.py` · `purchase_list` | Public purchase draft matched all five shortages |
+| Voice Agents | Owner-assisted customer conversation and reply import | `backend/agents.py` · `frontend/src/Extras.jsx` | Blocked. No configured workspace and committed agent. Mock session only |
+| Content Studio | Dub an announcement, inspect progress and play WAV | `backend/dubbing.py` · `frontend/src/Extras.jsx` | Public revised Tamil dub played with freshness preserved. Earlier Hindi test passed |
+| Indus Cowork | Editable daily checklist | `backend/agents.py` · `frontend/src/Extras.jsx` | Blocked. Live discovery returned zero agents. Checklist generation mocked only |
+
+## Phase 7 · Production
+
+- [OrderMind AI on Vercel](https://ordermind-ai-ashy.vercel.app) serves the static React build.
+- [Railway health check](https://ordermind-api-production.up.railway.app/health) serves FastAPI. The API origin is `https://ordermind-api-production.up.railway.app`.
+- These are manual deployments. A Git push does not update either service. The nine previously live integrations are retained. The product table below distinguishes previous checks from current public verification.
+
+### Configure the existing bakery
+
+1. Follow the Supabase and owner setup below. For an existing Phase 6 database, apply only [the private jobs and quotas migration](supabase/migrations/20261227172000_owner_jobs.sql) once as the migration role. It has already been applied to this bakery. Both tables have RLS enabled and no client grants. Keep the existing schema private and use the same database role for Railway.
+2. In Railway production, set `APP_ENV=production`, `PORT=8080`, and `FRONTEND_ORIGINS=https://ordermind-ai-ashy.vercel.app`. Add `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_OWNER_ID`, `SUPABASE_DB_URL` with TLS, and `SARVAM_API_KEY` from protected configuration. Do not put values in build arguments, shell history or Git. Optional Voice Agents and Cowork settings remain unset. Railway's public domain must target port 8080.
+3. In Supabase **Authentication → URL Configuration**, set Site URL to `https://ordermind-ai-ashy.vercel.app` and allow the exact redirect `https://ordermind-ai-ashy.vercel.app/`. Retain required localhost callbacks separately. See [Supabase redirect guidance](https://supabase.com/docs/guides/auth/redirect-urls). Password sign-in uses no redirect. It cannot verify recovery or invitation links.
+4. Vercel production uses only `VITE_API_BASE_URL=https://ordermind-api-production.up.railway.app`. A local static build must set this variable before compiling. The browser obtains the Supabase URL and public key from FastAPI. No privileged environment file is needed in the frontend.
+
+### Reproduce the deployments
+
+Run the tests and security checks first. Use a logged-in [Railway CLI](https://docs.railway.com/guides/fastapi), with the correct production project linked. From the repository root upload only the backend directory. The Dockerfile starts one worker. The infrastructure definition in `infra/railway/.railway/railway.ts` pins the Dockerfile builder and health check and leaves variables unmanaged. For infrastructure changes install dependencies in `infra/railway`, link the existing project there, review `railway config plan` and only then apply it.
+
+```bash
+railway up ./backend --path-as-root --service ordermind-api --environment production
+```
+
+From `frontend`, install dependencies and build with the public HTTPS origin. For the [Vercel deployment](https://vercel.com/docs/frameworks/frontend/vite), stage the contents of the fresh `dist` directory and `vercel.json` together in an otherwise empty directory. Link that directory to the existing `ordermind-ai` project under the correct team, then run `vercel deploy --prod` there. Never upload the repository root. Verify the live asset hashes, sign-in, CORS and protected routes after each release.
+
+```powershell
+npm ci
+$env:VITE_API_BASE_URL = "https://ordermind-api-production.up.railway.app"
+npm run lint
+npm run build
+```
+
+```bash
+npm ci
+export VITE_API_BASE_URL=https://ordermind-api-production.up.railway.app
+npm run lint
+npm run build
+```
+
+### Security and restart behavior
+
+FastAPI verifies the bearer token with Supabase and checks the single designated owner. Production disables OpenAPI and interactive docs, rejects wildcard or insecure CORS origins and disables Uvicorn access logging. The only public application reads are health and publishable Auth configuration. Requests have a 256 KiB default body cap. Invoice uploads allow 5 MiB and audio 10 MiB plus 64 KiB for the multipart envelope. Content checks and existing duration limits still apply.
+
+The single worker permits 300 non-health requests per rolling minute before verification. This shared limit can affect other requests during heavy traffic and resets on restart. PostgreSQL enforces separate atomic per-owner calendar-minute quotas across restarts. Four job or voice starts, 15 other AI submissions, 30 bakery submissions including reviews, and 60 AI status/access reads. A 429 means wait one minute. Limits reduce abuse but are not a spending cap.
+
+Sarvam processes jobs asynchronously. No separate worker is needed for polling. FastAPI stores the owner, opaque ticket, provider reference, type, target language and timestamps in `bakery.owner_jobs`. No raw media or signed URLs are stored there. Tickets expire after 24 hours and expired records are cleared on subsequent submissions. The browser keeps the last ticket per tool in tab session storage. Use **Check extraction** or **Check dub status** after reload. Closing the tab, signing out, changing owners or provider expiry may prevent resuming. An interruption before the initial submission response reaches the browser may require checking Sarvam before retrying. Old in-memory Phase 6 tickets cannot be recovered.
+
+### Final submission recheck
+
+The public app opened an authenticated owner session. The [Tanglish recording example](DEMO.md) produced an unsaved draft on the first attempt. Review showed five shortages for two Milk Buns. The save button became available only after confirmation. **Demo Test** persisted after reload alongside **Phase Five Test** and **Phase Seven Test**. These are synthetic orders and count toward demand. All eight stock balances stayed at zero. The Gemma 4 purchase draft matched the combined requirements for four buns (180 g flour, 100 ml milk, 24 g sugar, 16 g butter and 2.8 g yeast). Sign-out returned to login after reload. Password entry was covered by the earlier Phase 7 run.
+
+All 45 local tests, lint and the production build passed again. The four deployed frontend files matched the local build. The API returned 401 on all 29 anonymous operations and an invalid bearer token. Health and the approved CORS preflight returned 200. An untrusted origin received 400.
+
+### Phase 7 checks
+
+Local verification passed 45 backend tests, including temporary PostgreSQL, quota concurrency, ticket lookup after module reload, owner isolation, expiration, unauthorized users and body limits. Frontend lint and production build passed. The working tree, Git history and build were scanned for configured secrets. No matching values were found.
+
+Public checks verified the Vercel build files against local output, Railway health and public Auth configuration, rejection of an invalid token, 401 on all 29 anonymous operations and CORS rejection for an untrusted origin. Environment files, Git configuration, application source paths and production docs returned 404. Repeated automated requests also encountered a Vercel challenge. Sampled Railway build and application logs contained no configured secret values.
+
+The Supabase Auth dashboard confirmed the production Site URL and exact redirect listed in step 3. The browser test covered password sign-in and sign-out. Recovery and invitation email links remain untested.
+
+The owner signed in on Vercel. Four live parsing attempts yielded an incomplete response, a misplaced customer label, a catalog mismatch and finally a valid draft with separate customer, product and quantity fields. Review showed five shortages. Saving required explicit confirmation. The new Phase Seven Test order (one Milk Bun) persisted alongside Phase Five Test after reload. Production was blocked. All eight stock levels stayed at zero with no movements. Sign-out followed by a reload returned to owner sign-in. The two orders together require 8 g butter, 90 g flour, 50 ml milk, 12 g sugar and 1.4 g yeast.
+
+A single synthetic invoice and one dub were retrieved again after a Railway redeployment and browser reload using their original tickets. The extracted flour (2 kg) and sugar (1 kg) stayed in an editable draft. The revised English announcement explicitly mentioned freshly baked bread just out of the oven. Listening to the Tamil playback confirmed both ideas were present and the result was usable. Nothing was published. The 4.95-second dub costs approximately INR 3.30 before tax at INR 40/minute before rounding. Actual total credits debited were unavailable.
+
+Two public WAV submissions failed before the fix. A direct comparison reproduced rejection of audio/vnd.wave. Sending explicit audio/wav restored the full English transcript on Railway. Browser microphone capture and all ten languages were not retested in production.
+
+For translation, choose the source language explicitly for ambiguous scripts. The original automatic source value failed. The updated backend recognized Tamil script and translated the test request as "I need two milk buns today." A separate Mayura comparison incorrectly returned bowls of milk, so the app keeps Sarvam Translate. These spot checks do not establish accuracy across all languages.
+
+## Owner tool details
+
+Open **New order** for the multilingual voice, upload, text, review and confirmation flow. **Owner tools** contains the additional features. Navigating between these two views keeps order text in memory. Edits or importing a conversation replace the current draft. Navigating to Overview, Orders or Stock discards unsaved edits. Run `npm ci` in `frontend` after upgrading, then restart both servers. Phase 7 requires the private jobs and quotas migration.
 
 ### Customer voice intake
 
@@ -51,7 +124,7 @@ Only customer replies can be imported. Verify their context before parsing. The 
 
 ### Announcement dubbing
 
-Choose source and destination, then a single-speaker WAV, M4A or MP3 between 1 and 10 seconds, at most 10 MiB. Preview it before **Start paid dub**. **Check dub status** reads the existing job. Play the resulting audio and verify the wording. Dismissal only clears the local ticket. The backend retains at most 100 tickets for one hour in one process. A restart invalidates tickets. Check Content Studio before resubmitting an uncertain or expired job.
+Choose source and destination, then a single-speaker WAV, M4A or MP3 between 1 and 10 seconds, at most 10 MiB. Preview it before **Start paid dub**. **Check dub status** reads the existing job. Play the resulting audio and verify the wording. Dismissal only clears the local ticket. The backend retains ticket mappings in PostgreSQL for 24 hours. Check Content Studio before resubmitting an uncertain or expired job.
 
 `POST /api/ai/dubs` creates, uploads and starts one [Content Studio dubbing job](https://docs.sarvam.ai/creative/api/dubbing/overview). `GET /api/ai/dubs/{ticket}` returns progress, export status or the WAV. It uses the Ishita preset, one target, no voice cloning and no editor flow. Dubbing maps Odia to `or-IN`. Storage grants stay on the server. The upload receives no API key.
 
@@ -158,7 +231,7 @@ The `GET /health` endpoint returns HTTP 200 with:
 
 ## Environment configuration
 
-Set `SARVAM_API_KEY` in the root `.env` and restart FastAPI. The health check runs without credentials. `FRONTEND_ORIGINS` lists allowed browser origins separated by commas. The AI endpoints work independently of PostgreSQL.
+Set `SARVAM_API_KEY` in the root `.env` and restart FastAPI. The health check runs without credentials. `FRONTEND_ORIGINS` lists allowed browser origins separated by commas. Protected AI requests require PostgreSQL for owner quotas.
 
 The frontend defaults to `http://127.0.0.1:8000` as its API base URL. To override it, copy `frontend/.env.example` to `frontend/.env` and edit `VITE_API_BASE_URL`. Restart Vite after modifying the file.
 
@@ -166,7 +239,7 @@ Keep credentials in the root `.env` file. All `.env` files other than the exampl
 
 ## Supabase setup for one bakery
 
-1. In the Supabase SQL Editor, apply [the initial schema](supabase/migrations/20261225064907_bakery.sql) followed by [the Phase 4 migration](supabase/migrations/20261226142326_stock_policy.sql) once as database owner. Existing Phase 3 installations need only the second file. Keep the private `bakery` schema outside exposed Data API schemas.
+1. In the Supabase SQL Editor, apply [the initial schema](supabase/migrations/20261225064907_bakery.sql) followed by [the Phase 4 migration](supabase/migrations/20261226142326_stock_policy.sql) once as database owner. Then apply [the jobs and quotas migration](supabase/migrations/20261227172000_owner_jobs.sql). Existing installations should apply only missing migrations. Keep the private `bakery` schema outside exposed Data API schemas.
 2. Run [seed.sql](supabase/seed.sql) in the same SQL Editor. Repeating the seed skips existing records. The initial catalog contains Chocolate Cake, Vanilla Cake and Milk Bun by the piece, plus Butter Biscuits by kilogram. Recipe quantities represent one sales unit. Inventory changes use signed quantities in the ingredient's unit.
 3. In the project **Connect** panel, copy the PostgreSQL direct connection URI or the session pooler URI for IPv4. Use the same owner role as the migration, URL-encode special characters in the database password and require TLS with `sslmode=require`. Set the full URI as `SUPABASE_DB_URL` in the root `.env`. Restart FastAPI. The backend connects with Psycopg. A Supabase API key cannot substitute for the database URI.
 4. Set up the owner below. Use the **Authorize** control in [FastAPI docs](http://127.0.0.1:8000/docs) with a current owner access token to check that `GET /api/products` returns four products on a fresh project. Keep the service on loopback.
@@ -175,7 +248,7 @@ The SQL Editor procedure applies the files manually. If you manage migrations wi
 
 ## Phase 5 owner setup
 
-No additional migration is required after Phase 4. Use the same Supabase project for Auth and the database.
+Use the same Supabase project for Auth and the database.
 
 1. In Supabase **Authentication > Providers**, enable email/password. Disable public signup for a private bakery. Under **Authentication > Users**, add the intended owner with a strong password. Confirm the email through the configured verification flow or auto-confirm only a verified owner. Copy the user UID from that row.
 2. In the root `.env`, set the three values below. Copy the project URL from **Connect** and the publishable key from **Settings > API Keys**. Leave the existing `SUPABASE_DB_URL` and `SARVAM_API_KEY` on the backend. Never use a secret key, service role key or database password as the publishable key. No owner password belongs in an environment file.
@@ -188,7 +261,7 @@ SUPABASE_OWNER_ID=REPLACE_WITH_USER_UUID
 
 3. Restart FastAPI and sign in on the React page with the owner's email and password. To transfer access, replace the owner UUID and restart all backend workers. Revoke the former account's sessions in Supabase. Never paste tokens in chat, URLs or source control.
 
-The browser uses [Supabase password sign-in](https://supabase.com/docs/reference/javascript/auth-signinwithpassword) with tab session storage and automatic token refresh. Sign out before leaving a shared device. Only the project URL and [publishable key](https://supabase.com/docs/guides/api/api-keys) are returned by public `GET /api/auth/config`. Health and local API documentation are also public. The client sends the access token in the Authorization bearer header. FastAPI calls the [Auth user endpoint](https://supabase.com/docs/reference/javascript/auth-getuser) on each private request, including `GET /api/auth/owner`, catalog, orders, inventory and all AI integrations. It compares the verified user ID to the server setting. Missing or rejected sessions get 401, other users get 403 and configuration or verification failures block access with 503. User metadata cannot grant access. Do not deploy this local setup publicly.
+The browser uses [Supabase password sign-in](https://supabase.com/docs/reference/javascript/auth-signinwithpassword) with tab session storage and automatic token refresh. Sign out before leaving a shared device. Only the project URL and [publishable key](https://supabase.com/docs/guides/api/api-keys) are returned by public `GET /api/auth/config`. Health and local API documentation are also public. The client sends the access token in the Authorization bearer header. FastAPI calls the [Auth user endpoint](https://supabase.com/docs/reference/javascript/auth-getuser) on each private request, including `GET /api/auth/owner`, catalog, orders, inventory and all AI integrations. It compares the verified user ID to the server setting. Missing or rejected sessions get 401, other users get 403 and configuration or verification failures block access with 503. User metadata cannot grant access. For production follow the Phase 7 settings above.
 
 ### Dashboard walkthrough
 
@@ -313,7 +386,7 @@ Errors use HTTP 413 for excess upload size, 415 for unsupported extensions, 422 
 
 ## Owner tools
 
-Install the updated backend requirements (including Pillow and pypdf) and restart FastAPI. Each tool uses the existing backend `SARVAM_API_KEY`. The page sends content only when you ask for that operation. These tools require an owner session. Keep the server on loopback. Drafts and edits live in page memory. Reloading clears them.
+Install the updated backend requirements (including Pillow and pypdf) and restart FastAPI. Each tool uses the existing backend `SARVAM_API_KEY`. The page sends content only when you ask for that operation. These tools require an owner session. Keep the development server on loopback. Drafts and edits live in page memory. Reloading clears them.
 
 All routes below use the prefix `/api/ai`. They never call order or stock write endpoints.
 
@@ -325,7 +398,7 @@ All routes below use the prefix `/api/ai`. They never call order or stock write 
 | [Prism](https://docs.sarvam.ai/api/token-factory/decisions-api) | POST `/priority` | Send order `text` to `sarvam-prism`. The result is an advisory choice of urgent, review or routine with the selected option's probability. The owner decides what to do. |
 | [Token Factory](https://docs.sarvam.ai/api/token-factory/chat-completions) | POST `/purchase-list` | Draft from current shortages for confirmed, unproduced orders. Empty demand skips inference. Open-weight Gemma 4 31B (`gemma4`, Chat Completions V2) groups up to 50 ingredient names by shopping section. The backend requires every index exactly once and supplies the original quantities and units. Refresh before purchasing if stock or orders change. |
 
-Invoice tickets are opaque and valid for up to 15 minutes in a single FastAPI process. Restarting the server or exceeding 100 pending/recent tickets can expire them earlier. Failed and partial extractions are rejected. Avoid resubmitting a slow job because a new submission can cost credits.
+Invoice tickets are opaque and valid for up to 24 hours across backend restarts. Failed and partial extractions are rejected. Avoid resubmitting a slow job because a new submission can cost credits.
 
 ### Live verification and credit record
 

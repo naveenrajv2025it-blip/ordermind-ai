@@ -66,6 +66,8 @@ export default function App() {
   }
 
   async function logout() {
+    sessionStorage.removeItem('invoiceTicket')
+    sessionStorage.removeItem('dubTicket')
     setOwner(null)
     setBusy('Signing out…')
     try {

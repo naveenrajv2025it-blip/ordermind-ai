@@ -23,3 +23,8 @@ Thumbs.db
 .vscode/
 .idea/
 supabase/.temp/
+
+.vercel/
+.railway/
+!infra/railway/.railway/
+!infra/railway/.railway/railway.ts

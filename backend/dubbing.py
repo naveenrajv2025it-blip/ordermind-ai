@@ -1,9 +1,7 @@
 """Owner-only Content Studio audio jobs. Keep storage grants server-side."""
 import os
 import re
-from collections import OrderedDict
-from threading import Lock
-from time import monotonic
+from operations import remember, lookup
 from typing import Annotated
 from urllib.parse import urlsplit
 from uuid import UUID, uuid4
@@ -16,8 +14,7 @@ from languages import LanguageCode
 
 router = APIRouter(prefix="/api/ai", tags=["Content Studio"])
 ROOT = "https://api.sarvam.ai/dubbing/jobs"
-jobs = OrderedDict()
-lock = Lock()
+
 
 
 def failure():
@@ -82,22 +79,15 @@ def create_dub(file: UploadFile, source: Annotated[LanguageCode, Form()],
                   headers={"x-ms-blob-type": "BlockBlob", "Content-Type": mime[filename[4:]]}).raise_for_status()
     except httpx.HTTPError:
         raise HTTPException(502, "Dubbing upload failed. Job not started.") from None
-    provider("POST", f"/{job}/start")
     ticket = uuid4()
-    with lock:
-        jobs[ticket] = (job, target, monotonic() + 3600)
-        if len(jobs) > 100:
-            jobs.popitem(last=False)
+    remember(ticket, "dub", job, target)
+    provider("POST", f"/{job}/start")
     return {"ticket": ticket, "status": "submitted"}
 
 
 @router.get("/dubs/{ticket}")
 def dub_status(ticket: UUID):
-    with lock:
-        entry = jobs.get(ticket)
-    if not entry or monotonic() >= entry[2]:
-        raise HTTPException(404, "Dubbing ticket expired. Check Content Studio before resubmitting.")
-    job, target, _ = entry
+    job, target = lookup(ticket, "dub")
     result = provider("GET", f"/{job}/live-status")
     status = result.get("status")
     if status in ("failed", "partial_failure", "deleted"):

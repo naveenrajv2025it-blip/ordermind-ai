@@ -1,9 +1,7 @@
 """Owner-facing previews. The only database operation here reads pending demand."""
 import json
-from collections import OrderedDict
+from operations import remember, lookup
 from io import BytesIO
-from threading import Lock
-from time import monotonic
 from typing import Annotated, Literal
 from uuid import UUID, uuid4
 
@@ -34,10 +32,21 @@ class Translation(OrderText):
 
 @router.post("/translate")
 def translate(body: Translation, service: Service):
-    if body.source == body.target:
+    source = body.source
+    if not source:
+        # These scripts identify one language each within our supported catalog.
+        # Devanagari is ambiguous between Hindi and Marathi. Never guess on Latin text.
+        scripts = {0x0980: "bn-IN", 0x0A00: "pa-IN", 0x0A80: "gu-IN", 0x0B00: "od-IN",
+                   0x0B80: "ta-IN", 0x0C00: "te-IN", 0x0C80: "kn-IN", 0x0D00: "ml-IN"}
+        blocks = {ord(c) & ~127 for c in body.text if c.isalpha() and not c.isascii()}
+        if len(blocks) == 1:
+            source = scripts.get(blocks.pop())
+        if not source:
+            raise HTTPException(422, "Select the source in Order language before translating.")
+    if source == body.target:
         raise HTTPException(422, "Choose a different translation language.")
     result = service.call(service.client.text.translate, input=body.text,
-                          source_language_code=body.source or "auto",
+                          source_language_code=source,
                           target_language_code=body.target, model="sarvam-translate:v1")
     if not result.translated_text or not result.translated_text.strip():
         raise HTTPException(502, "No translation returned.")
@@ -170,8 +179,7 @@ def invoice_file(file):
 
 
 # Only allow polling jobs started here. Never expose arbitrary account job IDs.
-jobs = OrderedDict()
-job_lock = Lock()
+
 
 
 @router.post("/invoice", status_code=202)
@@ -181,19 +189,13 @@ def invoice(file: UploadFile, service: Service):
     job = service.call(service.client.doc_ai.extract, file=[upload], mode="basic",
                        schema=json.dumps(INVOICE_SCHEMA), idempotency_key=str(key),
                        instructions="Copy printed quantities, units and prices exactly. Leave missing values null.")
-    with job_lock:
-        jobs[key] = (job.job_id, monotonic() + 900)
-        if len(jobs) > 100:
-            jobs.popitem(last=False)
+    remember(key, "invoice", job.job_id)
     return {"ticket": key}
 
 
 @router.get("/invoice/{ticket}")
 def invoice_result(ticket: UUID, service: Service):
-    with job_lock:
-        job_id, expiry = jobs.get(ticket, (None, 0))
-    if not job_id or monotonic() >= expiry:
-        raise HTTPException(404, "Invoice ticket expired or unknown.")
+    job_id, _ = lookup(ticket, "invoice")
     state = service.call(service.client.doc_ai.get_status, job_id=job_id).status
     if state in ("failed", "rejected", "cancelled", "partially_completed"):
         raise HTTPException(502, "Document extraction failed or was incomplete. Check the invoice.")

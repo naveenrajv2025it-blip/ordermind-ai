@@ -12,15 +12,25 @@ from pypdf import PdfWriter
 from sarvamai.core.api_error import ApiError
 
 from main import app
-from owner_auth import require_owner
+from operations import protect
 from sarvam_service import SarvamService, get_service
 from test_ai import wav
 
 
 class OwnerTests(TestCase):
     def setUp(self):
-        app.dependency_overrides[require_owner] = lambda: None
-        self.addCleanup(app.dependency_overrides.pop, require_owner)
+        from fastapi import HTTPException
+        refs = {}
+
+        def lookup(ticket, kind):
+            if (ticket, kind) not in refs:
+                raise HTTPException(404)
+            return refs[ticket, kind]
+
+        self.enterContext(patch("owner_tools.lookup", lookup))
+        self.enterContext(patch("owner_tools.remember", lambda t, k, j, target=None: refs.update({(t, k): (j, target)})))
+        app.dependency_overrides[protect] = lambda: None
+        self.addCleanup(app.dependency_overrides.pop, protect)
         self.sdk = Mock()
         self.service = SarvamService(self.sdk)
         app.dependency_overrides[get_service] = lambda: self.service
@@ -36,6 +46,14 @@ class OwnerTests(TestCase):
         self.sdk.text.translate.assert_not_called()
         self.assertEqual(self.client.post("/api/ai/translate", json=body).json()["translation"], "Two cakes")
         self.assertEqual(self.sdk.text.translate.call_args.kwargs["model"], "sarvam-translate:v1")
+
+        self.assertEqual(self.sdk.text.translate.call_args.kwargs["source_language_code"], "ta-IN")
+
+    def test_ambiguous_translation_source_never_billed(self):
+        for text in ("two milk buns", "\u0926\u094b", "\u0ba4\u0c15"):
+            result = self.client.post("/api/ai/translate", json={"text": text, "target": "en-IN"})
+            self.assertEqual(result.status_code, 422)
+        self.sdk.text.translate.assert_not_called()
 
     def test_dictate(self):
         for data in [b"junk", wav(31)]:

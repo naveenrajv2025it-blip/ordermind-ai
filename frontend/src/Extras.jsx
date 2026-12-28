@@ -79,6 +79,7 @@ function Brief({ request }) {
   const { run, loading, error } = useOperation()
   return <section>
     <h2><ListChecks/>Daily tasks</h2>
+    <p className="hint">Blocked pending live Cowork verification.</p>
     <p>Cowork · Send pending product totals and shortages only. Review and edit the list here.</p>
     <button disabled={loading} onClick={() => run(async () => {
       if (!info?.ready) setInfo(await request('cowork/access'))
@@ -143,6 +144,7 @@ function Voice({ request, onIntake }) {
   const active = state === 'Connecting…' || state === 'Listening…'
   return <section>
     <h2><Headphones/>Customer conversation</h2>
+    <p className="hint">Blocked pending live Voice Agents verification.</p>
     <p>Voice Agents · Owner-assisted intake. Get consent before starting the microphone. Up to 50 seconds, ₹3.50 per started minute on pay as you go.</p>
     {active ? <button onClick={stop}>End conversation</button>
       : <button disabled={loading} onClick={() => run(config ? begin : async () => setConfig(await request('voice/config')))}>

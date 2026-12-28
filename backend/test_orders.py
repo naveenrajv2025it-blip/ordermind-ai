@@ -17,7 +17,7 @@ from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
 from main import app
-from owner_auth import require_owner
+from operations import protect
 from orders import resolve
 from sarvam_service import get_service, SarvamService
 from test_ai import wav
@@ -40,8 +40,8 @@ def example():
 
 class OrderRules(unittest.TestCase):
     def setUp(self):
-        app.dependency_overrides[require_owner] = lambda: None
-        self.addCleanup(app.dependency_overrides.pop, require_owner)
+        app.dependency_overrides[protect] = lambda: None
+        self.addCleanup(app.dependency_overrides.pop, protect)
 
     def test_unavailable(self):
         with patch.dict(os.environ, SUPABASE_DB_URL=""), TestClient(app) as client:
@@ -101,9 +101,42 @@ class PostgresFlow(unittest.TestCase):
         cls.addClassCleanup(cls.client.close)
 
     def setUp(self):
-        app.dependency_overrides[require_owner] = lambda: None
-        self.addCleanup(app.dependency_overrides.pop, require_owner)
+        app.dependency_overrides[protect] = lambda: None
+        self.addCleanup(app.dependency_overrides.pop, protect)
         self.db.execute("truncate bakery.customers cascade")
+
+    def test_durable_job_tickets(self):
+        import operations
+        import importlib
+        with patch.dict(os.environ, SUPABASE_OWNER_ID=str(uuid4())):
+            key = uuid4()
+            operations.remember(key, "dub", "provider-test", "ta-IN")
+            invoice = uuid4()
+            operations.remember(invoice, "invoice", "invoice-test")
+            importlib.reload(operations)
+            self.assertEqual(operations.lookup(key, "dub"), ("provider-test", "ta-IN"))
+            self.assertEqual(operations.lookup(invoice, "invoice"), ("invoice-test", None))
+            with self.assertRaises(HTTPException):
+                operations.lookup(key, "invoice")
+            with patch.dict(os.environ, SUPABASE_OWNER_ID=str(uuid4())), self.assertRaises(HTTPException):
+                operations.lookup(key, "dub")
+            self.db.execute("update bakery.owner_jobs set expires_at=now() where ticket=%s", (key,))
+            with self.assertRaises(HTTPException):
+                operations.lookup(key, "dub")
+
+    def test_atomic_limits(self):
+        from operations import consume
+        owner = uuid4()
+
+        def attempt(_):
+            try:
+                consume(owner, "jobs", 4)
+                return 200
+            except HTTPException as exc:
+                return exc.status_code
+
+        with ThreadPoolExecutor(max_workers=6) as pool:
+            self.assertEqual(sorted(pool.map(attempt, range(6))), [200] * 4 + [429] * 2)
 
     def counts(self):
         return self.db.execute("""

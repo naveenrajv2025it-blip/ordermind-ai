@@ -54,3 +54,27 @@ class OwnerBoundary(unittest.TestCase):
                 self.assertEqual(self.client.get("/api/auth/config").status_code, 503)
                 self.assertEqual(self.client.get("/api/orders", headers=self.headers).status_code, 503)
         self.get.assert_not_called()
+
+
+    def test_upload_limits_and_origin(self):
+        self.assertEqual(self.client.post("/api/orders", content=b"x"*262145).status_code, 413)
+        self.assertEqual(self.client.post("/api/ai/invoice", content=b"x"*5400000).status_code, 413)
+        self.assertEqual(self.client.post("/api/ai/dubs", content=iter([b"x"*1000000]*11),
+            headers={"Content-Type": "multipart/form-data; boundary=test"}).status_code, 413)
+        self.assertEqual(self.client.options("/api/orders", headers={
+            "Origin": "https://example.invalid", "Access-Control-Request-Method": "POST"}).status_code, 400)
+        self.get.assert_not_called()
+
+    def test_production_rejects_unsafe_settings(self):
+        from main import validate_production
+        for values in ([], ["*"], ["http://example.test"], ["https://example.test/path"]):
+            with self.assertRaises(RuntimeError):
+                validate_production(values)
+
+    def test_verified_owner_rate_limited_before_billing(self):
+        from fastapi import HTTPException
+        self.reply(200, {"id": self.owner})
+        with patch("operations.consume", side_effect=HTTPException(429, "Limit")) as consume:
+            result = self.client.post("/api/ai/parse-order", headers=self.headers, json={"text": "One bun"})
+            self.assertEqual(result.status_code, 429)
+            self.assertEqual(consume.call_args.args[1:], ("ai", 15))
