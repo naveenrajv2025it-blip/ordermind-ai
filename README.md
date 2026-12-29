@@ -1,16 +1,38 @@
 # OrderMind AI
 
-**Sarvam Year-End Hackathon** | [Open the live app](https://ordermind-ai-ashy.vercel.app/) (owner sign-in required) | [Demo walkthrough](DEMO.md) | **Demo video** [URL pending]
+**Sarvam Year-End Hackathon** · [Watch the demo (1:07, silent)](https://drive.google.com/file/d/1jNZvXZXknA2LJaRpt07S6By6C7P9GU05/view) · [Open the live app](https://ordermind-ai-ashy.vercel.app/) · [Run locally](#quick-setup)
 
-## The bakery problem
+A bakery owner taking orders between batches has to catch quantities and pickup details in several languages, then check whether there is enough stock to bake everything. OrderMind AI turns a message or voice note into a draft the owner can check against the catalog, recipes and available ingredients.
 
-A customer asks for two milk buns in Tanglish. The owner has to copy the order, check the recipe and work out whether there is enough flour and milk while serving the next customer. A missed quantity can turn into a shortage at baking time.
+**The live dashboard requires owner sign-in.** The video shows an English text order from entry through review and saving, followed by the stock and owner tools screens. For a Tanglish example, see the [demo walkthrough](DEMO.md).
 
 ## How it works
 
-OrderMind AI turns speech or text into an unsaved order. The owner checks the product and quantity against the catalog, sees ingredient requirements alongside stock, and explicitly confirms the order. Two Milk Buns require 90 g flour and 50 ml milk. The app shows the full recipe and highlights shortages before the owner saves. Starting production is a separate action that deducts ingredients once.
+Multilingual voice or text → Sarvam parsing → Owner review → Ingredient and shortage check → Explicit save → Separate production action
 
-The interface offers ten Indian languages plus English and Tanglish. See the [language test record](#order-language-and-end-to-end-checklist) for coverage.
+For example, two Milk Buns need **90 g of flour** (2 × 45 g) and **50 ml of milk** (2 × 25 ml), plus butter, sugar and yeast. The owner sees each shortage while the order is still an **unsaved draft**. Selecting **Confirm and save order** adds demand. Only starting production deducts the ingredients, and insufficient stock blocks production.
+
+### Order languages
+
+The app offers **Tamil, Hindi, Telugu, Malayalam, Kannada, Bengali, Marathi, Gujarati, Punjabi and Odia**, plus English and Tanglish (Tamil mixed with English). The public order checks covered English and Tanglish. The [language checklist](#order-language-and-end-to-end-checklist) gives an example for each Indian language. Full live verification across all ten is incomplete.
+
+## Sarvam integration record
+
+**Nine products verified live.** The [Phase 7 checks](#phase-7-checks) describe the test inputs, retries and limitations.
+
+| Product | What the bakery owner can do |
+| --- | --- |
+| Saaras v4 | Transcribe a recording or uploaded voice order and check the detected language. |
+| Sarvam 105B | Extract items, quantities, customer details and instructions into a draft validated by Pydantic. |
+| Bulbul v4 Flash | Listen to a spoken confirmation before sharing it. |
+| Sarvam Translate | Compare a translation with the original order. |
+| Dictate | Turn a spoken shift note into editable text. |
+| Document AI | Review extracted supplier invoice items before recording a separate stock receipt. |
+| Sarvam Prism | See an advisory priority for an order. |
+| Token Factory (Gemma 4) | Group calculated shortages into a purchase list while preserving quantities and units. |
+| Content Studio | Dub a bakery announcement and play back the result. |
+
+**Blocked and unverified** · Voice Agents needs a configured workspace and committed agent version. Cowork returned no available agents for daily task generation. Both features have only been tested with mocks beyond those setup checks.
 
 ## Quick setup
 
@@ -25,29 +47,13 @@ The interface offers ten Indian languages plus English and Tanglish. See the [la
 - **FastAPI on Railway** verifies the session and owner ID, enforces limits, calls Sarvam and validates drafts with Pydantic.
 - **Supabase PostgreSQL** stores orders, recipes, stock movements, quotas and expiring job references. Recipe arithmetic and stock checks run on the backend. An invoice extraction or purchase suggestion stays a draft.
 
-## Sarvam integration record
-
-Nine products passed live feature checks during Phase 7. Voice Agents and Cowork are blocked and excluded from that count. See the [public test report](#phase-7-checks) for retries and limitations.
-
-| Sarvam product | Bakery feature | Code location | Live verification |
-| --- | --- | --- | --- |
-| Saaras v4 | Short order transcription | `backend/sarvam_service.py` · `transcribe` | Public English WAV transcribed accurately after MIME fix |
-| Sarvam-105B | Validate an unsaved draft | `backend/sarvam_service.py` · `parse_order` | Public browser passed after retries and review, one confirmed save |
-| Bulbul v4 Flash | Confirmation preview | `backend/sarvam_service.py` · `speak` | Public English preview returned an audio player |
-| Sarvam Translate | Owner translation alongside original | `backend/owner_tools.py` · `translate` | Public Tamil to English passed after source fix |
-| Dictate | Editable shift note | `backend/owner_tools.py` · `dictate` | Public English audio returned an accurate editable note |
-| Document AI | Supplier invoice draft | `backend/owner_tools.py` · `invoice`, `invoice_result` | Public invoice extracted and recovered after restart |
-| Prism | Advisory order priority | `backend/owner_tools.py` · `priority` | Public advisory result routine, 94% |
-| Token Factory · Gemma 4 | Purchase draft from shortages | `backend/owner_tools.py` · `purchase_list` | Public purchase draft matched all five shortages |
-| Voice Agents | Owner-assisted customer conversation and reply import | `backend/agents.py` · `frontend/src/Extras.jsx` | Blocked. No configured workspace and committed agent. Mock session only |
-| Content Studio | Dub an announcement, inspect progress and play WAV | `backend/dubbing.py` · `frontend/src/Extras.jsx` | Public revised Tamil dub played with freshness preserved. Earlier Hindi test passed |
-| Indus Cowork | Editable daily checklist | `backend/agents.py` · `frontend/src/Extras.jsx` | Blocked. Live discovery returned zero agents. Checklist generation mocked only |
+The backend implements speech and parsing in `backend/sarvam_service.py`, translation, dictation, invoices, priority and purchase drafts in `backend/owner_tools.py`, and announcement dubbing in `backend/dubbing.py`. See `backend/agents.py` for the two blocked integrations.
 
 ## Phase 7 · Production
 
 - [OrderMind AI on Vercel](https://ordermind-ai-ashy.vercel.app) serves the static React build.
 - [Railway health check](https://ordermind-api-production.up.railway.app/health) serves FastAPI. The API origin is `https://ordermind-api-production.up.railway.app`.
-- These are manual deployments. A Git push does not update either service. The nine previously live integrations are retained. The product table below distinguishes previous checks from current public verification.
+- Both deployments are manual. Follow the release steps below to update either service after a Git push.
 
 ### Configure the existing bakery
 
