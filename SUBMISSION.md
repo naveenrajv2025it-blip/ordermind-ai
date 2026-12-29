@@ -14,7 +14,7 @@ OrderMind AI helps a bakery owner turn a spoken or typed request in Tamil, Tangl
 | --- | --- |
 | GitHub | https://github.com/naveenrajv2025it-blip/ordermind-ai |
 | Live app | https://ordermind-ai-ashy.vercel.app/ (owner sign-in required) |
-| Demo URL | [PASTE VIEWABLE VIDEO URL] |
+| Demo URL | https://drive.google.com/file/d/1jNZvXZXknA2LJaRpt07S6By6C7P9GU05/view |
 | Team name | [Solo or registered team name] |
 | Team lead | [Full name] |
 | Registration email | [Email used for Luma registration] |
